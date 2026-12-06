@@ -7,6 +7,7 @@ const settingsSchema = new mongoose.Schema(
     businessPhone: { type: String, default: "" },
     upiId: { type: String, default: "" },
     upiQrUrl: { type: String, default: "" },
+    upiQrPath: { type: String, default: "" },
     deliveryCharge: { type: Number, default: 100, min: 0 },
     setupCharge: { type: Number, default: 500, min: 0 },
     serviceAreas: { type: [String], default: ["Bengaluru"] },

@@ -7,13 +7,13 @@ Party Pop is a Vite/React customer site and owner dashboard backed by an Express
 - Node.js 20 or newer
 - npm 10 or newer
 - MongoDB (local or managed)
-- Cloudinary account for payment screenshots and the owner-uploaded QR image
+- Firebase Storage bucket for theme images, the UPI QR code, and payment screenshots
 
 ## Local setup
 
 1. Copy `.env.example` to `.env` in this repository root.
 2. Set `MONGODB_URI`, a random `JWT_SECRET` of at least 32 characters, `ADMIN_EMAIL`, and an `ADMIN_PASSWORD` of at least 12 characters.
-3. Configure `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`.
+3. Create a Firebase project and enable its default Cloud Storage bucket. Create a service account with Storage Object Admin access to that bucket, download its JSON key outside this repository, and set `FIREBASE_STORAGE_BUCKET` and `GOOGLE_APPLICATION_CREDENTIALS` in `.env`. Use an absolute path for the service-account key.
 4. Install and start the three workspaces:
 
    ```sh
@@ -36,12 +36,17 @@ Run `npm run seed --workspace backend` to upsert the ten demo themes. Re-running
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`                     | Initial owner credentials                                                                          |
 | `CLIENT_ORIGINS`                                    | Comma-separated exact browser origins allowed by CORS and the origin check                         |
 | `BUSINESS_NAME`, `BUSINESS_PHONE`, `UPI_ID`         | Initial public business settings; owner settings take precedence                                   |
-| `CLOUDINARY_*`                                      | Server-side Cloudinary credentials for QR and payment-image storage                                |
+| `FIREBASE_STORAGE_BUCKET`                           | Firebase/Google Cloud Storage bucket name, such as `your-project.firebasestorage.app`              |
+| `GOOGLE_APPLICATION_CREDENTIALS`                    | Path to a service-account JSON key stored outside the repository; omit when using Google ADC       |
 | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Optional WhatsApp Business Cloud API credentials; never expose these in Vite variables             |
 | `WHATSAPP_TEMPLATE_*`                               | Approved English template names matching the parameter order in `backend/src/services/whatsapp.js` |
 | `WHATSAPP_API_VERSION`                              | Graph API version, default `v21.0`                                                                 |
 
 WhatsApp Cloud API messages are sent only when the customer explicitly opts in and both the credentials and corresponding approved template are configured. The site has a `wa.me` click-to-chat fallback. The customer location pin is a static delivery location, not live tracking.
+
+Theme photos and the UPI QR code are stored in Firebase Storage with download-token URLs so the customer site can display them. Payment screenshots are uploaded without public download tokens; the owner-only payment-proof endpoint returns a signed URL that expires after five minutes. Keep the service-account key outside the repository, restrict its bucket access, and use Google Application Default Credentials in production where available. To sign private proof URLs with a hosted service account, grant that identity permission to sign blobs (for example, Service Account Token Creator on itself).
+
+Older payment proofs created before Firebase was enabled still use their original Cloudinary identifiers. Keep the old Cloudinary credentials available only if you need to open those historical proofs; all new uploads use Firebase.
 
 ## Build and run
 

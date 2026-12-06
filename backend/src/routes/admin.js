@@ -14,7 +14,8 @@ import PropAvailability from "../models/PropAvailability.js";
 import PropInventory from "../models/PropInventory.js";
 import { requireOwner } from "../middleware/auth.js";
 import { imageUpload } from "../middleware/upload.js";
-import { createPrivateImageUrl, uploadImage } from "../config/cloudinary.js";
+import { createPrivateImageUrl, deleteImage, uploadImage } from "../config/firebaseStorage.js";
+import { createPrivateImageUrl as createLegacyPrivateImageUrl } from "../config/cloudinary.js";
 import { getRentalDateKeys } from "../utils/dates.js";
 import {
   markPropsRented,
@@ -178,6 +179,7 @@ router.get("/bookings/:id", async (req, res, next) => {
       .lean();
     if (!booking) return res.status(404).json({ message: "Booking not found." });
     const payment = { ...booking.payment };
+    delete payment.screenshotPath;
     delete payment.screenshotPublicId;
     delete payment.screenshotFormat;
     res.json({
@@ -195,16 +197,21 @@ router.get("/bookings/:id/payment-proof", async (req, res, next) => {
     if (!mongoose.isValidObjectId(req.params.id))
       return res.status(404).json({ message: "Payment proof not found." });
     const booking = await Booking.findById(req.params.id).select(
-      "payment.screenshotPublicId payment.screenshotFormat",
+      "payment.screenshotPath payment.screenshotPublicId payment.screenshotFormat",
     );
-    if (!booking?.payment?.screenshotPublicId || !booking.payment.screenshotFormat)
+    if (!booking) return res.status(404).json({ message: "Payment proof not found." });
+    if (
+      !booking.payment.screenshotPath &&
+      (!booking.payment.screenshotPublicId || !booking.payment.screenshotFormat)
+    )
       return res.status(404).json({ message: "No payment proof has been uploaded." });
-    res.json({
-      url: createPrivateImageUrl(
-        booking.payment.screenshotPublicId,
-        booking.payment.screenshotFormat,
-      ),
-    });
+    const url = booking.payment.screenshotPath
+      ? await createPrivateImageUrl(booking.payment.screenshotPath)
+      : createLegacyPrivateImageUrl(
+          booking.payment.screenshotPublicId,
+          booking.payment.screenshotFormat,
+        );
+    res.json({ url });
   } catch (error) {
     next(error);
   }
@@ -466,12 +473,22 @@ router.put("/settings", async (req, res, next) => {
 router.post("/settings/qr", imageUpload.single("qr"), async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ message: "Select a QR code image to upload." });
-    const image = await uploadImage(req.file.buffer, "party-pop/payment-qr");
-    const settings = await Settings.findOneAndUpdate(
-      { key: "business" },
-      { $set: { upiQrUrl: image.secure_url } },
-      { new: true, upsert: true },
-    );
+    const image = await uploadImage(req.file.buffer, "party-pop/payment-qr", {
+      mimeType: req.file.mimetype,
+    });
+    const previousSettings = await Settings.findOne({ key: "business" }).select("upiQrPath");
+    let settings;
+    try {
+      settings = await Settings.findOneAndUpdate(
+        { key: "business" },
+        { $set: { upiQrUrl: image.url, upiQrPath: image.path } },
+        { new: true, upsert: true },
+      );
+    } catch (error) {
+      await deleteImage(image.path);
+      throw error;
+    }
+    if (previousSettings?.upiQrPath) await deleteImage(previousSettings.upiQrPath);
     await AuditLog.create({ actor: req.user.sub, action: "settings.qr_updated", ip: req.ip });
     res.json({ upiQrUrl: settings.upiQrUrl });
   } catch (error) {
@@ -583,6 +600,11 @@ router.put("/themes/:id", async (req, res, next) => {
     current.set({
       ...parsed.data,
       slug: slugify(parsed.data.name),
+      coverImagePath: parsed.data.coverImage === current.coverImage ? current.coverImagePath : "",
+      galleryPaths:
+        JSON.stringify(parsed.data.gallery) === JSON.stringify(current.gallery)
+          ? current.galleryPaths
+          : [],
       props,
       packages,
     });
@@ -639,15 +661,27 @@ router.post("/themes/:id/images", imageUpload.single("image"), async (req, res, 
     if (!req.file) return res.status(400).json({ message: "Select a JPG, PNG or WEBP image." });
     const theme = await Theme.findById(req.params.id);
     if (!theme) return res.status(404).json({ message: "Theme not found." });
-    const image = await uploadImage(req.file.buffer, "party-pop/themes");
+    if (req.query.cover !== "true" && theme.gallery.length >= 12)
+      return res.status(400).json({ message: "A theme can have up to 12 gallery images." });
+    const image = await uploadImage(req.file.buffer, "party-pop/themes", {
+      mimeType: req.file.mimetype,
+    });
+    let replacedPath;
     if (req.query.cover === "true") {
-      theme.coverImage = image.secure_url;
+      replacedPath = theme.coverImagePath;
+      theme.coverImage = image.url;
+      theme.coverImagePath = image.path;
     } else {
-      if (theme.gallery.length >= 12)
-        return res.status(400).json({ message: "A theme can have up to 12 gallery images." });
-      theme.gallery.push(image.secure_url);
+      theme.gallery.push(image.url);
+      theme.galleryPaths.push(image.path);
     }
-    await theme.save();
+    try {
+      await theme.save();
+    } catch (error) {
+      await deleteImage(image.path);
+      throw error;
+    }
+    if (replacedPath) await deleteImage(replacedPath);
     await AuditLog.create({
       actor: req.user.sub,
       action: "theme.image_uploaded",

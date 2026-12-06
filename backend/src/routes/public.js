@@ -5,7 +5,7 @@ import Theme from "../models/Theme.js";
 import Booking from "../models/Booking.js";
 import Settings from "../models/Settings.js";
 import { imageUpload } from "../middleware/upload.js";
-import { uploadImage } from "../config/cloudinary.js";
+import { deleteImage, uploadImage } from "../config/firebaseStorage.js";
 import { getRentalDateKeys, getIndiaDateKey } from "../utils/dates.js";
 import {
   reserveDates,
@@ -311,14 +311,23 @@ router.post("/bookings/:id/payment", imageUpload.single("screenshot"), async (re
       });
     const image = await uploadImage(req.file.buffer, "party-pop/payment-proofs", {
       privateImage: true,
+      mimeType: req.file.mimetype,
     });
-    booking.payment.reference = reference;
-    booking.payment.screenshotPublicId = image.public_id;
-    booking.payment.screenshotFormat = image.format;
-    booking.payment.submittedAt = new Date();
-    booking.paymentStatus = "Pending Verification";
-    booking.status = "Payment Pending";
-    await booking.save();
+    const previousScreenshotPath = booking.payment.screenshotPath;
+    try {
+      booking.payment.reference = reference;
+      booking.payment.screenshotPath = image.path;
+      booking.payment.screenshotPublicId = "";
+      booking.payment.screenshotFormat = "";
+      booking.payment.submittedAt = new Date();
+      booking.paymentStatus = "Pending Verification";
+      booking.status = "Payment Pending";
+      await booking.save();
+    } catch (error) {
+      await deleteImage(image.path);
+      throw error;
+    }
+    if (previousScreenshotPath) await deleteImage(previousScreenshotPath);
     res.json({
       _id: booking._id,
       bookingNumber: booking.bookingNumber,

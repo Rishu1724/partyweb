@@ -70,6 +70,7 @@ const bookingSchema = new mongoose.Schema(
     },
     payment: {
       reference: { type: String, default: "" },
+      screenshotPath: { type: String, default: "" },
       screenshotPublicId: { type: String, default: "" },
       screenshotFormat: { type: String, default: "" },
       submittedAt: { type: Date },
