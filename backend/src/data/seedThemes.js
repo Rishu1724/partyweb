@@ -1,4 +1,4 @@
-import Theme from "../models/Theme.js";
+import { Theme } from "../models/firestoreModels.js";
 import PropInventory from "../models/PropInventory.js";
 import { demoThemes } from "./demoThemes.js";
 
@@ -42,8 +42,9 @@ function preserveSubdocumentIds(nextItems, currentItems) {
   });
 }
 
-export async function seedThemes() {
-  for (const demoTheme of demoThemes) {
+export async function seedThemes(themes = demoThemes) {
+  const currentSlugs = new Set(themes.map((theme) => theme.slug));
+  for (const demoTheme of themes) {
     const existing = await Theme.findOne({
       $or: [
         { themeId: demoTheme.themeId },
@@ -57,12 +58,14 @@ export async function seedThemes() {
       return current ? { ...nextPackage, _id: current._id } : nextPackage;
     });
     const props = preserveSubdocumentIds(demoTheme.props, existing?.props || []);
-    const filter = existing ? { _id: existing._id } : { themeId: demoTheme.themeId };
-    const theme = await Theme.findOneAndUpdate(
-      filter,
-      { $set: { ...demoTheme, packages, props, isDemo: true } },
-      { new: true, upsert: !existing, runValidators: true },
-    );
+    let theme;
+    if (existing) {
+      existing.set({ ...demoTheme, packages, props, isDemo: true });
+      await existing.save();
+      theme = existing;
+    } else {
+      theme = await Theme.create({ ...demoTheme, packages, props, isDemo: true });
+    }
 
     for (const prop of theme.props) {
       await PropInventory.updateOne(
@@ -73,11 +76,14 @@ export async function seedThemes() {
     }
   }
 
-  await Theme.updateMany(
-    {
-      slug: { $in: legacySeedSlugs.filter((slug) => !demoSlugs.has(slug)) },
-      themeId: { $exists: false },
+  const legacyThemes = await Theme.find({
+    slug: {
+      $in: legacySeedSlugs.filter((slug) => !currentSlugs.has(slug) && !demoSlugs.has(slug)),
     },
-    { $set: { active: false, isDemo: true } },
-  );
+    themeId: { $exists: false },
+  });
+  for (const theme of legacyThemes) {
+    theme.set({ active: false, isDemo: true });
+    await theme.save();
+  }
 }

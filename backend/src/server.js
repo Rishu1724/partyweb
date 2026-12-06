@@ -12,11 +12,14 @@ import publicRoutes from "./routes/public.js";
 import adminRoutes from "./routes/admin.js";
 import User from "./models/User.js";
 import Settings from "./models/Settings.js";
+import { getFirebaseAdminApp } from "./config/firebaseAdmin.js";
 
 dotenv.config({ path: fileURLToPath(new URL("../../.env", import.meta.url)) });
 
 function assertEnvironment() {
   if (!process.env.MONGODB_URI) throw new Error("MONGODB_URI is required.");
+  if (!process.env.FIREBASE_PROJECT_ID)
+    throw new Error("FIREBASE_PROJECT_ID is required for Firebase Admin.");
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)
     throw new Error("Set JWT_SECRET to a random secret of at least 32 characters.");
   if (
@@ -118,6 +121,7 @@ app.use((error, _req, res, _next) => {
 async function start() {
   assertEnvironment();
   await connectDatabase();
+  getFirebaseAdminApp();
   await ensureOwner();
   await initializeSettings();
   const port = Number(process.env.PORT) || 4000;

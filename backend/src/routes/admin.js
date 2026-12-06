@@ -4,9 +4,8 @@ import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
-import Booking from "../models/Booking.js";
+import { Booking, Theme, isValidDocumentId } from "../models/firestoreModels.js";
 import Settings from "../models/Settings.js";
-import Theme from "../models/Theme.js";
 import User from "../models/User.js";
 import AuditLog from "../models/AuditLog.js";
 import Inventory from "../models/Inventory.js";
@@ -14,8 +13,7 @@ import PropAvailability from "../models/PropAvailability.js";
 import PropInventory from "../models/PropInventory.js";
 import { requireOwner } from "../middleware/auth.js";
 import { imageUpload } from "../middleware/upload.js";
-import { createPrivateImageUrl, deleteImage, uploadImage } from "../config/firebaseStorage.js";
-import { createPrivateImageUrl as createLegacyPrivateImageUrl } from "../config/cloudinary.js";
+import { createPrivateImageUrl, deleteImage, uploadImage } from "../config/cloudinary.js";
 import { getRentalDateKeys } from "../utils/dates.js";
 import {
   markPropsRented,
@@ -172,7 +170,7 @@ router.get("/bookings", async (req, res, next) => {
 
 router.get("/bookings/:id", async (req, res, next) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id))
+    if (!isValidDocumentId(req.params.id))
       return res.status(404).json({ message: "Booking not found." });
     const booking = await Booking.findById(req.params.id)
       .populate("theme", "name coverImage")
@@ -194,23 +192,18 @@ router.get("/bookings/:id", async (req, res, next) => {
 
 router.get("/bookings/:id/payment-proof", async (req, res, next) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id))
+    if (!isValidDocumentId(req.params.id))
       return res.status(404).json({ message: "Payment proof not found." });
     const booking = await Booking.findById(req.params.id).select(
       "payment.screenshotPath payment.screenshotPublicId payment.screenshotFormat",
     );
     if (!booking) return res.status(404).json({ message: "Payment proof not found." });
-    if (
-      !booking.payment.screenshotPath &&
-      (!booking.payment.screenshotPublicId || !booking.payment.screenshotFormat)
-    )
+    if (!booking.payment.screenshotPublicId || !booking.payment.screenshotFormat)
       return res.status(404).json({ message: "No payment proof has been uploaded." });
-    const url = booking.payment.screenshotPath
-      ? await createPrivateImageUrl(booking.payment.screenshotPath)
-      : createLegacyPrivateImageUrl(
-          booking.payment.screenshotPublicId,
-          booking.payment.screenshotFormat,
-        );
+    const url = createPrivateImageUrl(
+      booking.payment.screenshotPublicId,
+      booking.payment.screenshotFormat,
+    );
     res.json({ url });
   } catch (error) {
     next(error);
@@ -219,7 +212,7 @@ router.get("/bookings/:id/payment-proof", async (req, res, next) => {
 
 router.post("/bookings/:id/verify-payment", async (req, res, next) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id))
+    if (!isValidDocumentId(req.params.id))
       return res.status(404).json({ message: "Booking not found." });
     const parsed = z.object({ approved: z.boolean() }).safeParse(req.body);
     if (!parsed.success)
@@ -271,7 +264,7 @@ router.post("/bookings/:id/verify-payment", async (req, res, next) => {
 
 router.patch("/bookings/:id/status", async (req, res, next) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id))
+    if (!isValidDocumentId(req.params.id))
       return res.status(404).json({ message: "Booking not found." });
     const statuses = [
       "Preparing Order",
@@ -371,7 +364,7 @@ router.patch("/bookings/:id/status", async (req, res, next) => {
 
 router.patch("/bookings/:id/refund", async (req, res, next) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id))
+    if (!isValidDocumentId(req.params.id))
       return res.status(404).json({ message: "Booking not found." });
     const parsed = z
       .object({
@@ -485,7 +478,7 @@ router.post("/settings/qr", imageUpload.single("qr"), async (req, res, next) => 
         { new: true, upsert: true },
       );
     } catch (error) {
-      await deleteImage(image.path);
+      await deleteImage(image.public_id);
       throw error;
     }
     if (previousSettings?.upiQrPath) await deleteImage(previousSettings.upiQrPath);
@@ -550,7 +543,7 @@ router.post("/themes", async (req, res, next) => {
 
 router.put("/themes/:id", async (req, res, next) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id))
+    if (!isValidDocumentId(req.params.id))
       return res.status(404).json({ message: "Theme not found." });
     const parsed = themePayloadSchema.safeParse(req.body);
     if (!parsed.success)
@@ -634,7 +627,7 @@ router.put("/themes/:id", async (req, res, next) => {
 
 router.delete("/themes/:id", async (req, res, next) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id))
+    if (!isValidDocumentId(req.params.id))
       return res.status(404).json({ message: "Theme not found." });
     const theme = await Theme.findByIdAndUpdate(
       req.params.id,
@@ -656,7 +649,7 @@ router.delete("/themes/:id", async (req, res, next) => {
 
 router.post("/themes/:id/images", imageUpload.single("image"), async (req, res, next) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id))
+    if (!isValidDocumentId(req.params.id))
       return res.status(404).json({ message: "Theme not found." });
     if (!req.file) return res.status(400).json({ message: "Select a JPG, PNG or WEBP image." });
     const theme = await Theme.findById(req.params.id);
@@ -678,7 +671,7 @@ router.post("/themes/:id/images", imageUpload.single("image"), async (req, res, 
     try {
       await theme.save();
     } catch (error) {
-      await deleteImage(image.path);
+      await deleteImage(image.public_id);
       throw error;
     }
     if (replacedPath) await deleteImage(replacedPath);
@@ -733,7 +726,7 @@ router.get("/inventory/props", async (_req, res, next) => {
 
 router.put("/themes/:id/props/:propKey/inventory", async (req, res, next) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id))
+    if (!isValidDocumentId(req.params.id))
       return res.status(404).json({ message: "Theme not found." });
     const parsed = z
       .object({
@@ -790,7 +783,7 @@ router.put("/themes/:id/props/:propKey/inventory", async (req, res, next) => {
 
 router.patch("/themes/:id/packages/:packageId", async (req, res, next) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id))
+    if (!isValidDocumentId(req.params.id))
       return res.status(404).json({ message: "Theme not found." });
     const parsed = z
       .object({
@@ -802,7 +795,7 @@ router.patch("/themes/:id/packages/:packageId", async (req, res, next) => {
     if (!parsed.success)
       return res.status(400).json({ message: "Enter valid package price, deposit and inventory." });
     const theme = await Theme.findById(req.params.id);
-    const pkg = theme?.packages.id(req.params.packageId);
+    const pkg = theme?.packages.find((item) => item._id === req.params.packageId);
     if (!pkg) return res.status(404).json({ message: "Package not found." });
     const busiestSlot = await Inventory.findOne({ packageId: pkg._id })
       .sort({ reserved: -1 })
@@ -811,7 +804,7 @@ router.patch("/themes/:id/packages/:packageId", async (req, res, next) => {
       return res.status(409).json({
         message: "Package inventory cannot be lower than an existing date reservation.",
       });
-    pkg.set(parsed.data);
+    Object.assign(pkg, parsed.data);
     await theme.save();
     await Inventory.updateMany(
       { packageId: pkg._id, dateKey: { $gte: new Date().toISOString().slice(0, 10) } },

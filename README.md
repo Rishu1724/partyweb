@@ -1,52 +1,62 @@
 # Party Pop — rental booking platform
 
-Party Pop is a Vite/React customer site and owner dashboard backed by an Express API and MongoDB. The initial release focuses on the core rental workflow: theme discovery, date-based inventory reservations, customer delivery details and consented map pins, UPI payment submissions, owner verification, delivery status updates, and deposit-refund records.
+Party Pop is a Vite/React customer site and owner dashboard backed by an Express API, Firebase Firestore, and MongoDB. Themes and bookings are stored in Firestore; owner accounts, business settings, audit logs, and package/prop inventory remain in MongoDB. The rental workflow includes theme discovery, date-based inventory reservations, customer delivery details and consented map pins, UPI payment submissions, owner verification, delivery status updates, and deposit-refund records.
 
 ## Requirements
 
 - Node.js 20 or newer
 - npm 10 or newer
 - MongoDB (local or managed)
-- Firebase Storage bucket for theme images, the UPI QR code, and payment screenshots
+- Firebase project with Firestore in Native mode
+- Cloudinary account for theme images, the UPI QR code, and payment screenshots
 
 ## Local setup
 
 1. Copy `.env.example` to `.env` in this repository root.
 2. Set `MONGODB_URI`, a random `JWT_SECRET` of at least 32 characters, `ADMIN_EMAIL`, and an `ADMIN_PASSWORD` of at least 12 characters.
-3. Create a Firebase project and enable its default Cloud Storage bucket. Create a service account with Storage Object Admin access to that bucket, download its JSON key outside this repository, and set `FIREBASE_STORAGE_BUCKET` and `GOOGLE_APPLICATION_CREDENTIALS` in `.env`. Use an absolute path for the service-account key.
-4. Install and start the three workspaces:
+3. Set `FIREBASE_PROJECT_ID=partypops-f017d` and enable Firestore in Native mode. Firebase Admin uses server-side Application Default Credentials only; the Firebase web config/API key is not backend authentication. The provided web config does not include service-account credentials, and none are configured locally, so Firestore integration cannot be run here until credentials are provisioned. For local development, authenticate with `gcloud auth application-default login`, or set `GOOGLE_APPLICATION_CREDENTIALS` to a service-account JSON key stored outside this repository. Grant that identity Firestore data access (for example, the Cloud Datastore User role). In production, prefer the hosting platform's workload identity/Application Default Credentials over a downloaded key.
+4. Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` from your Cloudinary account in `.env`. These server-only credentials are used for theme and QR uploads and authenticated payment proof uploads; Firebase Storage is not used.
+5. If upgrading an installation with MongoDB themes/bookings, back up MongoDB and run the one-time ID-preserving copy before serving traffic with this version:
+
+   ```sh
+   npm run migrate:firestore --workspace backend
+   npm run seed --workspace backend
+   ```
+
+   The migration copies MongoDB `themes` and `bookings` into Firestore using their existing 24-hex Mongo IDs as document IDs and converts ObjectId references to strings. Theme package/prop IDs are retained, so MongoDB inventory and audit references remain valid. The command overwrites matching Firestore documents; back up both databases before running it. It does not delete the MongoDB source collections.
+
+6. Install and start the three workspaces:
 
    ```sh
    npm install
    npm run dev
    ```
 
-5. Open the customer site at `http://localhost:5173` and the owner dashboard at `http://localhost:5174`.
-6. The API listens on `http://localhost:4000`. The first startup creates the owner account and default business settings. Changing `ADMIN_PASSWORD` after the owner has been created does not reset that account's password.
-7. Sign in to the dashboard, set the business phone and UPI ID, upload the business QR, and review package pricing, deposits, and per-date inventory before accepting real bookings.
+7. Open the customer site at `http://localhost:5173` and the owner dashboard at `http://localhost:5174`.
+8. The API listens on `http://localhost:4000`. The first startup creates the owner account and default business settings. Changing `ADMIN_PASSWORD` after the owner has been created does not reset that account's password.
+9. Sign in to the dashboard, set the business phone and UPI ID, upload the business QR, and review package pricing, deposits, and per-date inventory before accepting real bookings.
 
-Run `npm run seed --workspace backend` to upsert the ten demo themes. Re-running it updates only those known demo themes and their initial prop inventory; custom themes, bookings, and existing inventory counts are not deleted. The seed contains sample prices. Replace the illustrative catalogue photography with images you own or have permission to use before launch.
+Run `npm run seed --workspace backend` after configuring MongoDB, Firestore ADC, and Cloudinary. It uploads the ten checked-in demo photos to Cloudinary and upserts the themes in Firestore. Re-running it overwrites the same named demo assets and updates only those known demo themes and their initial prop inventory; custom themes, bookings, and existing inventory counts are not deleted. The seed contains sample prices. Replace the illustrative catalogue photography and sample prices with content you own or have permission to use before launch.
 
 ## Configuration
 
-| Variable                                            | Purpose                                                                                            |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `MONGODB_URI`                                       | MongoDB connection string                                                                          |
-| `JWT_SECRET`                                        | Owner session signing secret; use a unique secret of 32+ characters                                |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD`                     | Initial owner credentials                                                                          |
-| `CLIENT_ORIGINS`                                    | Comma-separated exact browser origins allowed by CORS and the origin check                         |
-| `BUSINESS_NAME`, `BUSINESS_PHONE`, `UPI_ID`         | Initial public business settings; owner settings take precedence                                   |
-| `FIREBASE_STORAGE_BUCKET`                           | Firebase/Google Cloud Storage bucket name, such as `your-project.firebasestorage.app`              |
-| `GOOGLE_APPLICATION_CREDENTIALS`                    | Path to a service-account JSON key stored outside the repository; omit when using Google ADC       |
-| `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Optional WhatsApp Business Cloud API credentials; never expose these in Vite variables             |
-| `WHATSAPP_TEMPLATE_*`                               | Approved English template names matching the parameter order in `backend/src/services/whatsapp.js` |
-| `WHATSAPP_API_VERSION`                              | Graph API version, default `v21.0`                                                                 |
+| Variable                                                               | Purpose                                                                                              |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `MONGODB_URI`                                                          | MongoDB connection string (owner users, settings, audit logs, package inventory, and prop inventory) |
+| `FIREBASE_PROJECT_ID`                                                  | Firebase project used by Admin SDK/Firestore; set to `partypops-f017d`                               |
+| `JWT_SECRET`                                                           | Owner session signing secret; use a unique secret of 32+ characters                                  |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD`                                        | Initial owner credentials                                                                            |
+| `CLIENT_ORIGINS`                                                       | Comma-separated exact browser origins allowed by CORS and the origin check                           |
+| `BUSINESS_NAME`, `BUSINESS_PHONE`, `UPI_ID`                            | Initial public business settings; owner settings take precedence                                     |
+| `GOOGLE_APPLICATION_CREDENTIALS`                                       | Optional path to a service-account JSON key stored outside the repository; omit when using ADC       |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Server-only Cloudinary credentials for theme, QR, and private payment-proof images                   |
+| `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`                    | Optional WhatsApp Business Cloud API credentials; never expose these in Vite variables               |
+| `WHATSAPP_TEMPLATE_*`                                                  | Approved English template names matching the parameter order in `backend/src/services/whatsapp.js`   |
+| `WHATSAPP_API_VERSION`                                                 | Graph API version, default `v21.0`                                                                   |
 
 WhatsApp Cloud API messages are sent only when the customer explicitly opts in and both the credentials and corresponding approved template are configured. The site has a `wa.me` click-to-chat fallback. The customer location pin is a static delivery location, not live tracking.
 
-Theme photos and the UPI QR code are stored in Firebase Storage with download-token URLs so the customer site can display them. Payment screenshots are uploaded without public download tokens; the owner-only payment-proof endpoint returns a signed URL that expires after five minutes. Keep the service-account key outside the repository, restrict its bucket access, and use Google Application Default Credentials in production where available. To sign private proof URLs with a hosted service account, grant that identity permission to sign blobs (for example, Service Account Token Creator on itself).
-
-Older payment proofs created before Firebase was enabled still use their original Cloudinary identifiers. Keep the old Cloudinary credentials available only if you need to open those historical proofs; all new uploads use Firebase.
+Firestore Admin credentials are server-side only and come from Application Default Credentials; never place service-account JSON, private keys, or the Firebase web API key in frontend code or this repository. Theme photos and the UPI QR code are uploaded to Cloudinary and use their secure delivery URLs. Payment screenshots are uploaded as authenticated Cloudinary assets; only the owner-only payment-proof endpoint generates a short-lived private download URL. No Firebase Storage bucket or permissions are required.
 
 ## Build and run
 

@@ -1,5 +1,22 @@
-const photo = (photoId) =>
-  `https://images.unsplash.com/${photoId}?auto=format&fit=crop&w=1400&q=85`;
+const photoFiles = {
+  "photo-1464366400600-7168b8af9bc3": "angels-vs-demons.jpg",
+  "photo-1519671482749-fd09be7ccebf": "midnight-masquerade.jpg",
+  "photo-1519167758481-83f550bb49b3": "midnight-masquerade.jpg",
+  "photo-1511795409834-ef04bbd61622": "murder-mystery.jpg",
+  "photo-1492684223066-81342ee5ff30": "y2k-disco.jpg",
+  "photo-1501386761578-eac5c94b800a": "glow-party.jpg",
+  "photo-1514525253161-7a46d19cd819": "vampires-ball.jpg",
+  "photo-1470229722913-7c0e2dbbafd3": "casino-royale.jpg",
+  "photo-1513151233558-d860c5398176": "barbie-ken.jpg",
+  "photo-1530103862676-de8c9de42e18": "barbie-ken.jpg",
+  "photo-1502635385003-ee1e6a1a742d": "met-gala.jpg",
+  "photo-1517457373958-b7bdd4587205": "great-gatsby.jpg",
+};
+const photo = (photoId) => {
+  const file = photoFiles[photoId];
+  if (!file) throw new Error(`Missing demo photo mapping for "${photoId}".`);
+  return `/demo-themes/${file}`;
+};
 
 const standardPackages = (prices, propKeys) => [
   {

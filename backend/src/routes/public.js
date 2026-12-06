@@ -1,11 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
 import mongoose from "mongoose";
-import Theme from "../models/Theme.js";
-import Booking from "../models/Booking.js";
+import { Theme, Booking, isValidDocumentId } from "../models/firestoreModels.js";
 import Settings from "../models/Settings.js";
 import { imageUpload } from "../middleware/upload.js";
-import { deleteImage, uploadImage } from "../config/firebaseStorage.js";
+import { deleteImage, uploadImage } from "../config/cloudinary.js";
 import { getRentalDateKeys, getIndiaDateKey } from "../utils/dates.js";
 import {
   reserveDates,
@@ -30,8 +29,8 @@ const bookingSchema = z.object({
     email: z.string().trim().email().max(254).optional().or(z.literal("")),
   }),
   whatsappOptIn: z.boolean().default(false),
-  themeId: z.string().refine(mongoose.isValidObjectId),
-  packageId: z.string().refine(mongoose.isValidObjectId),
+  themeId: z.string().refine(isValidDocumentId),
+  packageId: z.string().refine(isValidDocumentId),
   rental: z.object({
     startDate: z.string().date(),
     endDate: z.string().date(),
@@ -82,7 +81,7 @@ router.get("/themes", async (req, res, next) => {
 
 router.get("/themes/:id", async (req, res, next) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id))
+    if (!isValidDocumentId(req.params.id))
       return res.status(404).json({ message: "Theme not found." });
     const theme = await Theme.findOne({ _id: req.params.id, active: true }).lean();
     if (!theme) return res.status(404).json({ message: "Theme not found." });
@@ -94,11 +93,11 @@ router.get("/themes/:id", async (req, res, next) => {
 
 router.get("/themes/:id/availability", async (req, res, next) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id))
+    if (!isValidDocumentId(req.params.id))
       return res.status(404).json({ message: "Theme not found." });
     const parsed = z
       .object({
-        packageId: z.string().refine(mongoose.isValidObjectId),
+        packageId: z.string().refine(isValidDocumentId),
         startDate: z.string().date(),
         endDate: z.string().date(),
       })
@@ -206,7 +205,7 @@ router.post("/bookings", async (req, res, next) => {
     }
     const theme = await Theme.findOne({ _id: input.themeId, active: true });
     if (!theme) return res.status(404).json({ message: "This theme is no longer available." });
-    const pkg = theme.packages.id(input.packageId);
+    const pkg = theme.packages.find((item) => item._id === input.packageId);
     if (!pkg)
       return res.status(404).json({ message: "This rental package is no longer available." });
     if (theme.availabilityStatus !== "available")
@@ -281,7 +280,7 @@ router.post("/bookings", async (req, res, next) => {
 
 router.post("/bookings/:id/payment", imageUpload.single("screenshot"), async (req, res, next) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id))
+    if (!isValidDocumentId(req.params.id))
       return res.status(404).json({ message: "Booking not found." });
     const reference = typeof req.body.reference === "string" ? req.body.reference.trim() : "";
     if (!/^[a-zA-Z0-9-]{8,40}$/.test(reference))
@@ -313,21 +312,22 @@ router.post("/bookings/:id/payment", imageUpload.single("screenshot"), async (re
       privateImage: true,
       mimeType: req.file.mimetype,
     });
-    const previousScreenshotPath = booking.payment.screenshotPath;
+    const previousScreenshotPublicId = booking.payment.screenshotPublicId;
     try {
       booking.payment.reference = reference;
-      booking.payment.screenshotPath = image.path;
-      booking.payment.screenshotPublicId = "";
-      booking.payment.screenshotFormat = "";
+      booking.payment.screenshotPath = "";
+      booking.payment.screenshotPublicId = image.public_id;
+      booking.payment.screenshotFormat = image.format;
       booking.payment.submittedAt = new Date();
       booking.paymentStatus = "Pending Verification";
       booking.status = "Payment Pending";
       await booking.save();
     } catch (error) {
-      await deleteImage(image.path);
+      await deleteImage(image.public_id, { privateImage: true });
       throw error;
     }
-    if (previousScreenshotPath) await deleteImage(previousScreenshotPath);
+    if (previousScreenshotPublicId)
+      await deleteImage(previousScreenshotPublicId, { privateImage: true });
     res.json({
       _id: booking._id,
       bookingNumber: booking.bookingNumber,
@@ -341,7 +341,7 @@ router.post("/bookings/:id/payment", imageUpload.single("screenshot"), async (re
 
 router.get("/bookings/:id", async (req, res, next) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id))
+    if (!isValidDocumentId(req.params.id))
       return res.status(404).json({ message: "Booking not found." });
     const phone = typeof req.query.phone === "string" ? phoneDigits(req.query.phone) : "";
     const booking = await Booking.findOne({ _id: req.params.id, "customer.phone": phone })
