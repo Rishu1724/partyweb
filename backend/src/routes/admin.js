@@ -32,6 +32,11 @@ const loginLimiter = rateLimit({
   message: { message: "Too many sign-in attempts. Please wait 15 minutes and try again." },
 });
 const phoneDigits = (phone) => phone.replace(/\D/g, "").slice(-10);
+const cloudinaryImageUrl = z
+  .string()
+  .url()
+  .max(1000)
+  .refine((value) => value.startsWith("https://res.cloudinary.com/"));
 const slugify = (value) =>
   value
     .toLowerCase()
@@ -39,57 +44,84 @@ const slugify = (value) =>
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "");
-const themePayloadSchema = z.object({
-  name: z.string().trim().min(2).max(100),
-  category: z.string().trim().min(2).max(60),
-  tagline: z.string().trim().max(150).optional().default(""),
-  description: z.string().trim().min(10).max(300),
-  fullDescription: z.string().trim().max(3000).optional().default(""),
-  colorPalette: z.array(z.string().trim().min(2).max(30)).max(12).default([]),
-  guestCapacity: z.coerce.number().int().min(1).max(200),
-  minGuests: z.coerce.number().int().min(1).max(200).default(1),
-  rentalDurationHours: z.coerce.number().int().min(1).max(720).default(24),
-  coverImage: z.string().url().max(1000),
-  gallery: z.array(z.string().url().max(1000)).max(12).default([]),
-  props: z
-    .array(
-      z.object({
-        key: z.string().trim().min(1).max(60),
-        name: z.string().trim().min(1).max(100),
-        quantity: z.coerce.number().int().min(0).max(1000),
-        unit: z.string().trim().max(30).optional().default("pieces"),
-      }),
-    )
-    .max(100)
-    .default([]),
-  addOns: z
-    .array(
-      z.object({
-        name: z.string().trim().min(1).max(100),
-        price: z.coerce.number().min(0).max(100000),
-      }),
-    )
-    .max(30)
-    .default([]),
-  packages: z
-    .array(
-      z.object({
-        name: z.string().trim().min(2).max(60),
-        rentalPrice: z.coerce.number().min(0).max(1000000),
-        securityDeposit: z.coerce.number().min(0).max(1000000),
-        inventory: z.coerce.number().int().min(0).max(1000),
-        includedItems: z.array(z.string().trim().min(1).max(100)).max(50).default([]),
-        includedPropKeys: z.array(z.string().trim().min(1).max(60)).max(100).default([]),
-        durationDays: z.coerce.number().int().min(1).max(30).default(1),
-        setupAvailable: z.boolean().default(false),
-      }),
-    )
-    .min(1)
-    .max(10),
-  availabilityStatus: z.enum(["available", "unavailable"]).default("available"),
-  featured: z.boolean().default(false),
-  active: z.boolean().default(true),
-});
+const themePayloadSchema = z
+  .object({
+    name: z.string().trim().min(2).max(100),
+    category: z.string().trim().min(2).max(60),
+    tagline: z.string().trim().max(150).optional().default(""),
+    description: z.string().trim().min(10).max(300),
+    fullDescription: z.string().trim().max(3000).optional().default(""),
+    colorPalette: z.array(z.string().trim().min(2).max(30)).max(12).default([]),
+    guestCapacity: z.coerce.number().int().min(1).max(200),
+    minGuests: z.coerce.number().int().min(1).max(200).default(1),
+    rentalDurationHours: z.coerce.number().int().min(1).max(720).default(24),
+    coverImage: z.union([cloudinaryImageUrl, z.literal("")]).default(""),
+    gallery: z.array(z.string().url().max(1000)).max(12).default([]),
+    props: z
+      .array(
+        z.object({
+          key: z.string().trim().min(1).max(60),
+          name: z.string().trim().min(1).max(100),
+          quantity: z.coerce.number().int().min(0).max(1000),
+          unit: z.string().trim().max(30).optional().default("pieces"),
+        }),
+      )
+      .max(100)
+      .default([]),
+    addOns: z
+      .array(
+        z.object({
+          name: z.string().trim().min(1).max(100),
+          price: z.coerce.number().min(0).max(100000),
+        }),
+      )
+      .max(30)
+      .default([]),
+    packages: z
+      .array(
+        z.object({
+          name: z.string().trim().min(2).max(60),
+          rentalPrice: z.coerce.number().min(0).max(1000000),
+          securityDeposit: z.coerce.number().min(0).max(1000000),
+          inventory: z.coerce.number().int().min(0).max(1000),
+          includedItems: z.array(z.string().trim().min(1).max(100)).max(50).default([]),
+          includedPropKeys: z.array(z.string().trim().min(1).max(60)).max(100).default([]),
+          durationDays: z.coerce.number().int().min(1).max(30).default(1),
+          setupAvailable: z.boolean().default(false),
+        }),
+      )
+      .min(1)
+      .max(10),
+    availabilityStatus: z.enum(["available", "unavailable"]).default("available"),
+    featured: z.boolean().default(false),
+    active: z.boolean().default(false),
+  })
+  .superRefine((theme, context) => {
+    if (theme.active && !theme.coverImage) {
+      context.addIssue({
+        code: "custom",
+        path: ["coverImage"],
+        message: "Upload a Cloudinary cover image before publishing this theme.",
+      });
+    }
+    const packageNames = theme.packages.map((item) => item.name.toLowerCase());
+    if (new Set(packageNames).size !== packageNames.length) {
+      context.addIssue({
+        code: "custom",
+        path: ["packages"],
+        message: "Package names must be unique within a theme.",
+      });
+    }
+    for (const [index, pkg] of theme.packages.entries()) {
+      if (new Set(pkg.includedPropKeys).size !== pkg.includedPropKeys.length) {
+        context.addIssue({
+          code: "custom",
+          path: ["packages", index, "includedPropKeys"],
+          message: "A package cannot include the same prop more than once.",
+        });
+      }
+    }
+  });
 const cookieOptions = () => ({
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
@@ -519,22 +551,43 @@ router.post("/themes", async (req, res, next) => {
     const slug = slugify(parsed.data.name);
     if (await Theme.exists({ slug }))
       return res.status(409).json({ message: "A theme with this name already exists." });
-    const themeId = `CUS-${new mongoose.Types.ObjectId().toString().slice(-8).toUpperCase()}`;
-    const theme = await Theme.create({
-      ...parsed.data,
-      themeId,
-      slug,
-      isDemo: false,
-    });
-    for (const prop of theme.props) {
-      await PropInventory.create({ themeId: theme._id, propKey: prop.key, total: prop.quantity });
+    const firestoreId = new mongoose.Types.ObjectId().toString();
+    const publicThemeId = `CUS-${firestoreId.slice(-8).toUpperCase()}`;
+    let theme;
+    try {
+      theme = await Theme.create({
+        ...parsed.data,
+        _id: firestoreId,
+        themeId: publicThemeId,
+        slug,
+        isDemo: false,
+      });
+      for (const prop of theme.props) {
+        await PropInventory.create({
+          themeId: theme._id,
+          propKey: prop.key,
+          total: prop.quantity,
+        });
+      }
+      await AuditLog.create({
+        actor: req.user.sub,
+        action: "theme.created",
+        details: { themeId: theme._id, publicThemeId: theme.themeId },
+        ip: req.ip,
+      });
+    } catch (error) {
+      try {
+        await Theme.deleteById(firestoreId);
+        await PropInventory.deleteMany({ themeId: firestoreId });
+      } catch (rollbackError) {
+        console.error(
+          "Theme creation failed and its inventory rollback was incomplete:",
+          error,
+          rollbackError,
+        );
+      }
+      throw error;
     }
-    await AuditLog.create({
-      actor: req.user.sub,
-      action: "theme.created",
-      details: { themeId: theme._id, publicThemeId: theme.themeId },
-      ip: req.ip,
-    });
     res.status(201).json(theme);
   } catch (error) {
     next(error);

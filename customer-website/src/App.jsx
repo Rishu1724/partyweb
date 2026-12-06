@@ -404,6 +404,12 @@ function ThemePage() {
             {theme.category} · UP TO {theme.guestCapacity} GUESTS
           </div>
           <h1>{theme.name}</h1>
+          {theme.isDemo && (
+            <p className="theme-demo-notice">
+              Demo preview only. Sample photos, prices, and inventory are not real offers and this
+              theme cannot be booked.
+            </p>
+          )}
           {theme.availabilityStatus === "unavailable" && (
             <p className="availability-bad">This theme is temporarily unavailable for booking.</p>
           )}
@@ -522,19 +528,24 @@ function ThemePage() {
           <Link
             to={`/checkout?theme=${theme._id}&package=${selectedPackageId}`}
             className={
-              theme.availabilityStatus === "unavailable"
+              theme.isDemo || theme.availabilityStatus === "unavailable"
                 ? "button button-dark button-wide button-disabled"
                 : "button button-dark button-wide"
             }
-            aria-disabled={theme.availabilityStatus === "unavailable"}
+            aria-disabled={theme.isDemo || theme.availabilityStatus === "unavailable"}
             onClick={(event) => {
-              if (theme.availabilityStatus === "unavailable") event.preventDefault();
+              if (theme.isDemo || theme.availabilityStatus === "unavailable")
+                event.preventDefault();
             }}
           >
-            {theme.availabilityStatus === "unavailable"
-              ? "Currently unavailable"
-              : "Book this theme"}{" "}
-            {theme.availabilityStatus !== "unavailable" && <ArrowRight size={17} />}
+            {theme.isDemo
+              ? "Demo preview only"
+              : theme.availabilityStatus === "unavailable"
+                ? "Currently unavailable"
+                : "Book this theme"}{" "}
+            {!theme.isDemo && theme.availabilityStatus !== "unavailable" && (
+              <ArrowRight size={17} />
+            )}
           </Link>
         </div>
       </div>

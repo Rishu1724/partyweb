@@ -395,6 +395,26 @@ blockquote em {
   font-size: 0.72rem;
 }
 
+.theme-demo-badge {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 1;
+  border-radius: 999px;
+  padding: 7px 10px;
+  background: #fff;
+  color: #242220;
+  font-size: 0.72rem;
+}
+
+.theme-demo-notice {
+  border-left: 3px solid #d59a4a;
+  padding: 10px 12px;
+  background: #fff8eb;
+  color: #68491d;
+  font-size: 0.9rem;
+}
+
 .button-disabled {
   cursor: not-allowed;
   opacity: 0.55;

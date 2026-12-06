@@ -111,6 +111,10 @@ router.get("/themes/:id/availability", async (req, res, next) => {
 
     const theme = await Theme.findOne({ _id: req.params.id, active: true }).lean();
     const pkg = theme?.packages.find((item) => item._id.toString() === parsed.data.packageId);
+    if (theme?.isDemo)
+      return res
+        .status(409)
+        .json({ message: "Sample themes are for preview and cannot be booked." });
     if (!theme || !pkg || theme.availabilityStatus !== "available")
       return res.status(404).json({ message: "This package is not available." });
 
@@ -205,6 +209,11 @@ router.post("/bookings", async (req, res, next) => {
     }
     const theme = await Theme.findOne({ _id: input.themeId, active: true });
     if (!theme) return res.status(404).json({ message: "This theme is no longer available." });
+    if (theme.isDemo)
+      return res.status(409).json({
+        message:
+          "This is a sample theme. The owner must publish a real listing before it can be booked.",
+      });
     const pkg = theme.packages.find((item) => item._id === input.packageId);
     if (!pkg)
       return res.status(404).json({ message: "This rental package is no longer available." });

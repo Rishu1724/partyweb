@@ -23,7 +23,10 @@ test("Firestore document serialization converts timestamps and adds string docum
 test("theme normalization validates documents and assigns 24-hex IDs to embedded records", () => {
   const theme = normalizeFirestoreDocument(
     "themes",
-    { ...demoThemes[0] },
+    {
+      ...demoThemes[0],
+      coverImage: "https://res.cloudinary.com/demo/image/upload/theme.jpg",
+    },
     "0123456789abcdef01234567",
   );
 
@@ -34,7 +37,26 @@ test("theme normalization validates documents and assigns 24-hex IDs to embedded
     () => normalizeFirestoreDocument("themes", { ...demoThemes[0], guestCapacity: 0 }, theme._id),
     /guestCapacity/,
   );
+  assert.throws(
+    () =>
+      normalizeFirestoreDocument(
+        "themes",
+        { ...demoThemes[0], coverImage: "https://example.com/theme.jpg" },
+        theme._id,
+      ),
+    /coverImage/,
+  );
   assert.throws(() => normalizeFirestoreDocument("themes", demoThemes[0], "THM001"), /24-hex/);
+});
+
+test("unpublished themes can be saved as drafts without exposing placeholder photos", () => {
+  const draft = normalizeFirestoreDocument(
+    "themes",
+    { ...demoThemes[0], coverImage: "", active: false },
+    "0123456789abcdef01234567",
+  );
+  assert.equal(draft.coverImage, "");
+  assert.equal(draft.active, false);
 });
 
 test("booking normalization requires valid Firestore-compatible theme and package references", () => {

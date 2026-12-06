@@ -51,7 +51,7 @@ const themeSchema = z
     slug: z.string().min(1),
     category: z.string().min(1),
     description: z.string().min(1),
-    coverImage: z.string().min(1),
+    coverImage: z.union([z.string().url(), z.literal("")]),
     guestCapacity: z.number().int().positive(),
     props: z.array(propSchema).default([]),
     packages: z.array(packageSchema).default([]),
@@ -66,7 +66,41 @@ const themeSchema = z
     active: z.boolean().default(true),
     featured: z.boolean().default(false),
   })
-  .passthrough();
+  .passthrough()
+  .superRefine((theme, context) => {
+    if (theme.active && !theme.coverImage.startsWith("https://res.cloudinary.com/")) {
+      context.addIssue({
+        code: "custom",
+        path: ["coverImage"],
+        message: "Published themes must use an uploaded Cloudinary cover image.",
+      });
+    }
+    const propKeys = theme.props.map((item) => item.key);
+    if (new Set(propKeys).size !== propKeys.length) {
+      context.addIssue({
+        code: "custom",
+        path: ["props"],
+        message: "Prop keys must be unique within a theme.",
+      });
+    }
+    const packageNames = theme.packages.map((item) => item.name.toLowerCase());
+    if (new Set(packageNames).size !== packageNames.length) {
+      context.addIssue({
+        code: "custom",
+        path: ["packages"],
+        message: "Package names must be unique within a theme.",
+      });
+    }
+    for (const [index, pkg] of theme.packages.entries()) {
+      if (pkg.includedPropKeys.some((key) => !propKeys.includes(key))) {
+        context.addIssue({
+          code: "custom",
+          path: ["packages", index, "includedPropKeys"],
+          message: "Packages can only refer to props defined by this theme.",
+        });
+      }
+    }
+  });
 const bookingSchema = z
   .object({
     bookingNumber: z.string().min(1),
@@ -411,6 +445,12 @@ class FirestoreModel {
 
   async exists(filter) {
     return Boolean(await this.findOne(filter));
+  }
+
+  async deleteById(id) {
+    if (!isValidDocumentId(String(id))) return false;
+    const result = await this.collection.doc(String(id)).delete();
+    return result.writeTime !== undefined;
   }
 
   async countDocuments(filter = {}) {

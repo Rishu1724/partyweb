@@ -29,7 +29,7 @@ const blankTheme = () => ({
   addOns: "",
   availabilityStatus: "available",
   featured: false,
-  active: true,
+  active: false,
   packages: [
     blankPackage("Basic", 300),
     blankPackage("Standard", 500),
@@ -179,7 +179,11 @@ export default function ThemeManagement() {
           : await api.createTheme(payload);
       setSelectedId(saved._id);
       await loadThemes(saved._id);
-      setNotice("Theme saved. The customer catalogue now uses these details.");
+      setNotice(
+        saved.active
+          ? "Theme published. Customers can now see the saved details."
+          : "Draft saved. Upload a cover photo, then publish it to the customer catalogue.",
+      );
     } catch (requestError) {
       setError(
         requestError.response?.data?.message || requestError.message || "Theme could not be saved.",
@@ -229,13 +233,18 @@ export default function ThemeManagement() {
   }
 
   const isEditing = selectedId && selectedId !== "new";
+  const canPublish = /^https:\/\/res\.cloudinary\.com\//.test(form.coverImage);
   return (
     <div className="settings-page theme-management">
       <div className="page-title">
         <div>
           <span className="eyebrow">CUSTOMER CATALOGUE</span>
           <h1>Theme management</h1>
-          <p>Edit or archive themes. Saved changes appear immediately on the customer site.</p>
+          <p>
+            Demo entries are previews only. Add your actual rental details and original product
+            photos; drafts stay hidden until a Cloudinary cover image is uploaded and the listing is
+            published.
+          </p>
         </div>
         <button className="primary-button new-theme-button" onClick={() => chooseTheme("new")}>
           <Plus size={15} /> New theme
@@ -252,10 +261,10 @@ export default function ThemeManagement() {
               className={selectedId === theme._id ? "theme-list-item active" : "theme-list-item"}
               onClick={() => chooseTheme(theme._id)}
             >
-              <img src={theme.coverImage} alt="" />
+              {theme.coverImage && <img src={theme.coverImage} alt="" />}
               <span>
                 {theme.name}
-                <small>{theme.active ? "Visible" : "Archived"}</small>
+                <small>{theme.active ? "Published" : "Draft / hidden"}</small>
               </span>
             </button>
           ))}
@@ -356,23 +365,27 @@ export default function ThemeManagement() {
                 onChange={(e) => updateField("rentalDurationHours", e.target.value)}
               />
             </label>
-            <label className="editor-wide">
-              Cover image URL
-              <input
-                required
-                type="url"
-                value={form.coverImage}
-                onChange={(e) => updateField("coverImage", e.target.value)}
-              />
-            </label>
-            <label className="editor-wide">
-              Gallery image URLs (one per line)
-              <textarea
-                rows="2"
-                value={form.gallery}
-                onChange={(e) => updateField("gallery", e.target.value)}
-              />
-            </label>
+            <div className="editor-wide image-upload-note">
+              {form.coverImage ? (
+                <>
+                  <img className="theme-cover-preview" src={form.coverImage} alt="Theme cover" />
+                  <span>
+                    Cover image:{" "}
+                    {canPublish
+                      ? "uploaded to Cloudinary"
+                      : "not on Cloudinary; replace it to publish"}
+                  </span>
+                </>
+              ) : (
+                <span>Save this theme as a draft first, then upload its cover photo below.</span>
+              )}
+              {form.gallery && (
+                <span>
+                  {splitLines(form.gallery).length} gallery photo
+                  {splitLines(form.gallery).length === 1 ? "" : "s"} uploaded
+                </span>
+              )}
+            </div>
             <label className="editor-wide">
               Props (one per line: key | name | quantity | unit)
               <textarea
@@ -483,9 +496,10 @@ export default function ThemeManagement() {
               <input
                 type="checkbox"
                 checked={form.active}
+                disabled={!canPublish}
                 onChange={(e) => updateField("active", e.target.checked)}
               />{" "}
-              Active in catalogue
+              Publish in customer catalogue
             </label>
           </div>
           <div className="editor-actions">

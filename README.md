@@ -38,6 +38,10 @@ Party Pop is a Vite/React customer site and owner dashboard backed by an Express
 
 Run `npm run seed --workspace backend` after configuring MongoDB, Firestore ADC, and Cloudinary. It uploads the ten checked-in demo photos to Cloudinary and upserts the themes in Firestore. Re-running it overwrites the same named demo assets and updates only those known demo themes and their initial prop inventory; custom themes, bookings, and existing inventory counts are not deleted. The seed contains sample prices. Replace the illustrative catalogue photography and sample prices with content you own or have permission to use before launch.
 
+## Publishing real themes
+
+In the owner dashboard, create a theme and save it as a draft. Draft fields are persisted in Firestore and remain hidden from customers. After saving, upload the cover and gallery photos; image bytes go to Cloudinary and the returned image URLs and asset IDs are saved on the Firestore theme document. Enter the real packages, prices, included props, deposits, and stock, then enable **Publish in customer catalogue** and save. Published covers must be Cloudinary URLs. The customer site reads active themes from the API/Firestore on page load; demo seed themes are labelled as previews and booking is blocked for them. Do not publish sample pricing, availability, or photos as actual offers.
+
 ## Configuration
 
 | Variable                                                               | Purpose                                                                                              |
