@@ -71,7 +71,7 @@ export default function LocationPicker({ address, onAddressChange, location, onL
         <input name="landmark" placeholder="Landmark (optional)" value={address.landmark} onChange={onAddressChange} />
         <input name="instructions" placeholder="Delivery instructions (optional)" value={address.instructions} onChange={onAddressChange} />
       </div>
-      <div className="map-label"><MapPin size={16} /> {location ? "Tap the map to adjust the delivery pin" : "Choose the delivery pin on the map"}</div>
+      <div className="map-label"><MapPin size={16} /> {location ? "Tap the map to move the delivery pin" : "Choose the delivery pin on the map"}</div>
       <MapContainer center={location ? [location.latitude, location.longitude] : [12.9716, 77.5946]} zoom={location ? 16 : 11} scrollWheelZoom={false} className="location-map">
         <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
         <PinSelector position={location} onChange={onLocationChange} />

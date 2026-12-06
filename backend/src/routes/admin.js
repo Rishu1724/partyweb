@@ -13,7 +13,8 @@ import Inventory from "../models/Inventory.js";
 import { requireOwner } from "../middleware/auth.js";
 import { imageUpload } from "../middleware/upload.js";
 import { createPrivateImageUrl, uploadImage } from "../config/cloudinary.js";
-import { getRentalDateKeys, releaseDates } from "../services/inventory.js";
+import { getRentalDateKeys } from "../utils/dates.js";
+import { releaseDates } from "../services/inventory.js";
 import { sendWhatsAppTemplate } from "../services/whatsapp.js";
 
 const router = Router();
@@ -118,6 +119,7 @@ router.post("/bookings/:id/verify-payment", async (req, res, next) => {
     if (!booking) return res.status(404).json({ message: "Booking not found." });
     if (!booking.payment.reference) return res.status(409).json({ message: "The customer has not submitted payment details yet." });
     if (booking.status === "Cancelled") return res.status(409).json({ message: "A cancelled booking cannot be payment verified." });
+    if (booking.paymentStatus !== "Pending Verification") return res.status(409).json({ message: "There is no pending payment submission to verify." });
     booking.paymentStatus = parsed.data.approved ? "Paid" : "Rejected";
     booking.payment.verifiedAt = new Date();
     booking.payment.verifiedBy = req.user.sub;
@@ -157,11 +159,14 @@ router.patch("/bookings/:id/status", async (req, res, next) => {
     if (booking.paymentStatus !== "Paid" && parsed.data.status !== "Cancelled") return res.status(409).json({ message: "Verify payment before progressing this booking." });
     const previousStatus = booking.status;
     if (previousStatus === "Cancelled" || previousStatus === "Completed") return res.status(409).json({ message: "This booking is already closed." });
+    if (parsed.data.status === "Cancelled" && (booking.paymentStatus === "Paid" || previousStatus !== "Payment Pending")) {
+      return res.status(409).json({ message: "Only unpaid bookings can be cancelled here. Follow your manual refund policy for paid bookings." });
+    }
     const transitions = {
-      "Booking Confirmed": ["Preparing Order", "Cancelled"],
-      "Preparing Order": ["Out for Delivery", "Cancelled"],
-      "Out for Delivery": ["Delivered", "Cancelled"],
-      "Delivered": ["Rental Active", "Cancelled"],
+      "Booking Confirmed": ["Preparing Order"],
+      "Preparing Order": ["Out for Delivery"],
+      "Out for Delivery": ["Delivered"],
+      "Delivered": ["Rental Active"],
       "Rental Active": ["Return Scheduled"],
       "Return Scheduled": ["Returned"],
       "Returned": ["Inspection Completed"],
@@ -205,7 +210,7 @@ router.patch("/bookings/:id/refund", async (req, res, next) => {
     if (!parsed.success) return res.status(400).json({ message: "Enter a refund reference and valid refund and deduction amounts." });
     const booking = await Booking.findById(req.params.id);
     if (!booking) return res.status(404).json({ message: "Booking not found." });
-    if (!["Returned", "Inspection Completed"].includes(booking.status)) return res.status(409).json({ message: "Complete the return and inspection before recording a deposit refund." });
+    if (booking.status !== "Inspection Completed") return res.status(409).json({ message: "Complete the return inspection before recording a deposit refund." });
     if (booking.deposit.status === "Refunded" || booking.deposit.status === "Partially deducted") return res.status(409).json({ message: "The deposit refund has already been recorded." });
     if (parsed.data.refundAmount + parsed.data.deductionAmount !== booking.charges.deposit) return res.status(400).json({ message: "Refund plus deduction must equal the collected security deposit." });
     booking.deposit.refundAmount = parsed.data.refundAmount;

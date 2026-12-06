@@ -1,17 +1,20 @@
 import { v2 as cloudinary } from "cloudinary";
 
-const configured = Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);
-
-if (configured) {
-  cloudinary.config({
+function configure() {
+  const credentials = {
     cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
     api_key: process.env.CLOUDINARY_API_KEY,
     api_secret: process.env.CLOUDINARY_API_SECRET
+  };
+  if (!credentials.cloud_name || !credentials.api_key || !credentials.api_secret) return false;
+  cloudinary.config({
+    ...credentials
   });
+  return true;
 }
 
 export async function uploadImage(buffer, folder, { privateImage = false } = {}) {
-  if (!configured) {
+  if (!configure()) {
     const error = new Error("Image storage is not configured. Set the Cloudinary environment variables.");
     error.status = 503;
     throw error;
@@ -31,7 +34,7 @@ export async function uploadImage(buffer, folder, { privateImage = false } = {})
 }
 
 export function createPrivateImageUrl(publicId, format) {
-  if (!configured) {
+  if (!configure()) {
     const error = new Error("Image storage is not configured.");
     error.status = 503;
     throw error;

@@ -1,17 +1,7 @@
 import Inventory from "../models/Inventory.js";
+import { getRentalDateKeys } from "../utils/dates.js";
 
-const DAY = 24 * 60 * 60 * 1000;
-
-export function getRentalDateKeys(startDate, endDate) {
-  const start = new Date(`${startDate}T00:00:00.000Z`);
-  const end = new Date(`${endDate}T00:00:00.000Z`);
-  const dates = [];
-  for (let time = start.getTime(); time < end.getTime(); time += DAY) {
-    dates.push(new Date(time).toISOString().slice(0, 10));
-  }
-  if (!dates.length) dates.push(start.toISOString().slice(0, 10));
-  return dates;
-}
+export { getRentalDateKeys };
 
 async function ensureSlot(packageId, dateKey, capacity) {
   try {

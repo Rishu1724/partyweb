@@ -6,7 +6,8 @@ import Booking from "../models/Booking.js";
 import Settings from "../models/Settings.js";
 import { imageUpload } from "../middleware/upload.js";
 import { uploadImage } from "../config/cloudinary.js";
-import { getRentalDateKeys, reserveDates, releaseDates } from "../services/inventory.js";
+import { getRentalDateKeys, getIndiaDateKey } from "../utils/dates.js";
+import { reserveDates, releaseDates } from "../services/inventory.js";
 import { sendWhatsAppTemplate } from "../services/whatsapp.js";
 
 const router = Router();
@@ -96,7 +97,7 @@ router.post("/bookings", async (req, res, next) => {
     const input = parsed.data;
     if (input.rental.endDate < input.rental.startDate) return res.status(400).json({ message: "Return date must be on or after the rental start date." });
     if (input.rental.deliveryDate < input.rental.startDate || input.rental.deliveryDate > input.rental.endDate) return res.status(400).json({ message: "Delivery date must be within your rental dates." });
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getIndiaDateKey();
     if (input.rental.startDate < today) return res.status(400).json({ message: "Rental start date must be today or later." });
     const settings = await Settings.findOne({ key: "business" }).lean();
     const serviceAreas = settings?.serviceAreas || ["Bengaluru"];
