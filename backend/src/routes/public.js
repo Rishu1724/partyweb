@@ -7,7 +7,15 @@ import Settings from "../models/Settings.js";
 import { imageUpload } from "../middleware/upload.js";
 import { uploadImage } from "../config/cloudinary.js";
 import { getRentalDateKeys, getIndiaDateKey } from "../utils/dates.js";
-import { reserveDates, releaseDates } from "../services/inventory.js";
+import {
+  reserveDates,
+  releaseDates,
+  reservePackageProps,
+  releasePackageProps,
+} from "../services/inventory.js";
+import Inventory from "../models/Inventory.js";
+import PropAvailability from "../models/PropAvailability.js";
+import PropInventory from "../models/PropInventory.js";
 import { sendWhatsAppTemplate } from "../services/whatsapp.js";
 
 const router = Router();
@@ -84,6 +92,70 @@ router.get("/themes/:id", async (req, res, next) => {
   }
 });
 
+router.get("/themes/:id/availability", async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id))
+      return res.status(404).json({ message: "Theme not found." });
+    const parsed = z
+      .object({
+        packageId: z.string().refine(mongoose.isValidObjectId),
+        startDate: z.string().date(),
+        endDate: z.string().date(),
+      })
+      .safeParse(req.query);
+    if (!parsed.success)
+      return res.status(400).json({ message: "Choose a package and valid rental dates." });
+    if (parsed.data.endDate < parsed.data.startDate)
+      return res
+        .status(400)
+        .json({ message: "Return date must be on or after the rental start date." });
+
+    const theme = await Theme.findOne({ _id: req.params.id, active: true }).lean();
+    const pkg = theme?.packages.find((item) => item._id.toString() === parsed.data.packageId);
+    if (!theme || !pkg || theme.availabilityStatus !== "available")
+      return res.status(404).json({ message: "This package is not available." });
+
+    const dateKeys = getRentalDateKeys(parsed.data.startDate, parsed.data.endDate);
+    if (dateKeys.length > 30)
+      return res.status(400).json({ message: "A single booking can be up to 30 rental days." });
+    const packageSlots = await Inventory.find({
+      packageId: pkg._id,
+      dateKey: { $in: dateKeys },
+    }).lean();
+    const props = theme.props.filter((prop) => (pkg.includedPropKeys || []).includes(prop.key));
+    const propSlots = await PropAvailability.find({
+      themeId: theme._id,
+      propKey: { $in: props.map((prop) => prop.key) },
+      dateKey: { $in: dateKeys },
+    }).lean();
+    const propInventory = await PropInventory.find({
+      themeId: theme._id,
+      propKey: { $in: props.map((prop) => prop.key) },
+    }).lean();
+    const available = dateKeys.every((dateKey) => {
+      const packageSlot = packageSlots.find((slot) => slot.dateKey === dateKey);
+      if (packageSlot && packageSlot.reserved >= packageSlot.capacity) return false;
+      return props.every((prop) => {
+        const propSlot = propSlots.find(
+          (slot) => slot.propKey === prop.key && slot.dateKey === dateKey,
+        );
+        const stock = propInventory.find((item) => item.propKey === prop.key);
+        const capacity = Math.max(
+          0,
+          (stock?.total ?? prop.quantity) -
+            (stock?.damaged || 0) -
+            (stock?.missing || 0) -
+            (stock?.rented || 0),
+        );
+        return (propSlot?.reserved || 0) + prop.quantity <= capacity;
+      });
+    });
+    res.json({ available, dates: dateKeys, package: pkg.name });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get("/settings/public", async (_req, res, next) => {
   try {
     const settings = await Settings.findOne({ key: "business" }).lean();
@@ -102,7 +174,9 @@ router.get("/settings/public", async (_req, res, next) => {
 
 router.post("/bookings", async (req, res, next) => {
   let reserved = [];
+  let reservedProps = [];
   let packageId;
+  let themeId;
   try {
     const parsed = bookingSchema.safeParse(req.body);
     if (!parsed.success)
@@ -135,6 +209,10 @@ router.post("/bookings", async (req, res, next) => {
     const pkg = theme.packages.id(input.packageId);
     if (!pkg)
       return res.status(404).json({ message: "This rental package is no longer available." });
+    if (theme.availabilityStatus !== "available")
+      return res
+        .status(409)
+        .json({ message: "This theme is temporarily unavailable for booking." });
     if (input.rental.guests > theme.guestCapacity)
       return res
         .status(400)
@@ -143,7 +221,9 @@ router.post("/bookings", async (req, res, next) => {
     if (dateKeys.length > 30)
       return res.status(400).json({ message: "A single booking can be up to 30 rental days." });
     packageId = pkg._id;
+    themeId = theme._id;
     reserved = await reserveDates(pkg._id, dateKeys, pkg.inventory);
+    reservedProps = await reservePackageProps(theme, pkg, dateKeys);
     const days = dateKeys.length;
     const rentalCharge = pkg.rentalPrice * days;
     const deliveryCharge =
@@ -171,6 +251,7 @@ router.post("/bookings", async (req, res, next) => {
         days,
       },
       charges,
+      reservedProps,
       inventoryReserved: true,
     });
     const templateName = process.env.WHATSAPP_TEMPLATE_BOOKING_RECEIVED;
@@ -190,6 +271,10 @@ router.post("/bookings", async (req, res, next) => {
     });
   } catch (error) {
     if (reserved.length && packageId) await releaseDates(packageId, reserved);
+    if (reservedProps.length && themeId) {
+      const dateKeys = getRentalDateKeys(req.body?.rental?.startDate, req.body?.rental?.endDate);
+      await releasePackageProps(themeId, reservedProps, dateKeys);
+    }
     next(error);
   }
 });
@@ -204,6 +289,11 @@ router.post("/bookings/:id/payment", imageUpload.single("screenshot"), async (re
     if (!req.file) return res.status(400).json({ message: "Upload your payment screenshot." });
     const booking = await Booking.findById(req.params.id);
     if (!booking) return res.status(404).json({ message: "Booking not found." });
+    const submittingPhone = typeof req.body.phone === "string" ? phoneDigits(req.body.phone) : "";
+    if (!submittingPhone || submittingPhone !== booking.customer.phone)
+      return res.status(403).json({
+        message: "Use the mobile number entered for this booking to submit payment details.",
+      });
     if (booking.status === "Cancelled")
       return res.status(409).json({ message: "This booking has been cancelled." });
     if (booking.paymentStatus === "Paid")

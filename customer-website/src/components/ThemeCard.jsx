@@ -17,6 +17,9 @@ export default function ThemeCard({ theme }) {
           loading="lazy"
         />
         <span className="theme-category">{theme.category}</span>
+        {theme.availabilityStatus === "unavailable" && (
+          <span className="theme-unavailable">Temporarily unavailable</span>
+        )}
       </Link>
       <div className="theme-card-body">
         <div className="theme-card-title">
@@ -25,7 +28,7 @@ export default function ThemeCard({ theme }) {
             <ArrowUpRight size={17} />
           </span>
         </div>
-        <p>{theme.description}</p>
+        <p>{theme.tagline || theme.description}</p>
         <div className="theme-card-meta">
           <span>
             <Users size={15} /> Up to {theme.guestCapacity} guests

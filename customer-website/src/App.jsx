@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Route, Routes, useParams } from "react-router-dom";
 import { ArrowDown, ArrowRight, Check, ChevronDown, Menu, X } from "lucide-react";
-import { getPublicSettings, getTheme, getThemes } from "./services/api.js";
+import { getPublicSettings, getTheme, getThemeAvailability, getThemes } from "./services/api.js";
 import ThemeCard from "./components/ThemeCard.jsx";
 import WhatsAppButton from "./components/WhatsAppButton.jsx";
 import CheckoutPage from "./pages/CheckoutPage.jsx";
@@ -236,6 +236,9 @@ function ThemesPage() {
   const [themes, setThemes] = useState([]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All themes");
+  const [budget, setBudget] = useState("any");
+  const [guestCapacity, setGuestCapacity] = useState("any");
+  const [popularOnly, setPopularOnly] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
     getThemes()
@@ -246,7 +249,10 @@ function ThemesPage() {
   const filtered = themes.filter(
     (theme) =>
       theme.name.toLowerCase().includes(query.toLowerCase()) &&
-      (category === "All themes" || theme.category === category),
+      (category === "All themes" || theme.category === category) &&
+      (budget === "any" || (theme.packages?.[0]?.rentalPrice || 0) <= Number(budget)) &&
+      (guestCapacity === "any" || theme.guestCapacity >= Number(guestCapacity)) &&
+      (!popularOnly || theme.featured),
   );
   return (
     <main className="catalog-page">
@@ -277,6 +283,37 @@ function ThemesPage() {
             </button>
           ))}
         </div>
+        <select
+          aria-label="Filter by maximum budget"
+          className="catalog-select"
+          value={budget}
+          onChange={(e) => setBudget(e.target.value)}
+        >
+          <option value="any">Any budget</option>
+          <option value="1000">Up to ₹1,000</option>
+          <option value="1500">Up to ₹1,500</option>
+          <option value="2000">Up to ₹2,000</option>
+          <option value="3000">Up to ₹3,000</option>
+        </select>
+        <select
+          aria-label="Filter by guest capacity"
+          className="catalog-select"
+          value={guestCapacity}
+          onChange={(e) => setGuestCapacity(e.target.value)}
+        >
+          <option value="any">Any guest count</option>
+          <option value="5">5+ guests</option>
+          <option value="8">8+ guests</option>
+          <option value="20">20+ guests</option>
+        </select>
+        <label className="popular-filter">
+          <input
+            type="checkbox"
+            checked={popularOnly}
+            onChange={(e) => setPopularOnly(e.target.checked)}
+          />{" "}
+          Popular themes
+        </label>
       </div>
       {error ? (
         <div className="notice">{error}</div>
@@ -299,11 +336,45 @@ function ThemePage() {
   const { id } = useParams();
   const [theme, setTheme] = useState(null);
   const [error, setError] = useState("");
+  const [selectedPackageId, setSelectedPackageId] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [availability, setAvailability] = useState(null);
+  const [availabilityError, setAvailabilityError] = useState("");
+  const [checkingAvailability, setCheckingAvailability] = useState(false);
   useEffect(() => {
     getTheme(id)
-      .then(setTheme)
+      .then((result) => {
+        setTheme(result);
+        setSelectedPackageId((current) => current || result.packages?.[0]?._id || "");
+      })
       .catch(() => setError("We couldn't find this theme. Please browse our available themes."));
   }, [id]);
+  const selectedPackage = theme?.packages?.find((pkg) => pkg._id === selectedPackageId);
+  async function checkAvailability() {
+    if (!selectedPackageId || !startDate || !endDate) {
+      setAvailabilityError("Choose a package and both rental dates first.");
+      return;
+    }
+    setCheckingAvailability(true);
+    setAvailabilityError("");
+    setAvailability(null);
+    try {
+      setAvailability(
+        await getThemeAvailability(id, {
+          packageId: selectedPackageId,
+          startDate,
+          endDate,
+        }),
+      );
+    } catch (requestError) {
+      setAvailabilityError(
+        requestError.response?.data?.message || "Availability could not be checked.",
+      );
+    } finally {
+      setCheckingAvailability(false);
+    }
+  }
   if (error)
     return (
       <main className="empty-state">
@@ -333,32 +404,137 @@ function ThemePage() {
             {theme.category} · UP TO {theme.guestCapacity} GUESTS
           </div>
           <h1>{theme.name}</h1>
+          {theme.availabilityStatus === "unavailable" && (
+            <p className="availability-bad">This theme is temporarily unavailable for booking.</p>
+          )}
           <p className="detail-description">{theme.description}</p>
           <div className="price-panel">
-            <span>Packages from</span>
-            <strong>₹{theme.packages?.[0]?.rentalPrice?.toLocaleString("en-IN")}</strong>
+            <label className="package-choice">
+              Choose a package
+              <select
+                value={selectedPackageId}
+                onChange={(event) => {
+                  setSelectedPackageId(event.target.value);
+                  setAvailability(null);
+                }}
+              >
+                {theme.packages?.map((pkg) => (
+                  <option key={pkg._id} value={pkg._id}>
+                    {pkg.name} · ₹{pkg.rentalPrice.toLocaleString("en-IN")}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <strong>₹{selectedPackage?.rentalPrice?.toLocaleString("en-IN")}</strong>
             <small>
-              Refundable deposit from ₹
-              {theme.packages?.[0]?.securityDeposit?.toLocaleString("en-IN")}
+              Rental charge · {selectedPackage?.durationDays || theme.rentalDurationHours / 24}{" "}
+              day(s)
             </small>
+            <small>
+              Refundable deposit: ₹{selectedPackage?.securityDeposit?.toLocaleString("en-IN")}
+            </small>
+          </div>
+          <p className="full-theme-description">{theme.fullDescription || theme.description}</p>
+          <div className="color-palette">
+            {theme.colorPalette?.map((color) => (
+              <span key={color}>
+                <i />
+                {color}
+              </span>
+            ))}
           </div>
           <h3>What's included</h3>
           <ul className="included-list">
-            {theme.packages?.[0]?.includedItems?.map((item) => (
+            {selectedPackage?.includedItems?.map((item) => (
               <li key={item}>
                 <Check size={16} />
                 {item}
               </li>
             ))}
           </ul>
+          <h3>Props and quantities</h3>
+          <ul className="props-list">
+            {theme.props
+              ?.filter((prop) => selectedPackage?.includedPropKeys?.includes(prop.key))
+              .map((prop) => (
+                <li key={prop.key}>
+                  <span>{prop.name}</span>
+                  <strong>
+                    {prop.quantity} {prop.unit || (prop.quantity === 1 ? "piece" : "pieces")}
+                  </strong>
+                </li>
+              ))}
+          </ul>
+          {theme.addOns?.length > 0 && (
+            <>
+              <h3>Optional add-ons</h3>
+              <ul className="props-list">
+                {theme.addOns.map((item) => (
+                  <li key={item.name}>
+                    <span>{item.name}</span>
+                    <strong>₹{item.price.toLocaleString("en-IN")}</strong>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <section className="availability-check">
+            <h3>Check rental dates</h3>
+            <div className="availability-inputs">
+              <label>
+                Start
+                <input
+                  type="date"
+                  min={new Date().toLocaleDateString("en-CA")}
+                  value={startDate}
+                  onChange={(event) => setStartDate(event.target.value)}
+                />
+              </label>
+              <label>
+                Return
+                <input
+                  type="date"
+                  min={startDate || new Date().toLocaleDateString("en-CA")}
+                  value={endDate}
+                  onChange={(event) => setEndDate(event.target.value)}
+                />
+              </label>
+              <button
+                className="button button-outline"
+                onClick={checkAvailability}
+                disabled={checkingAvailability}
+              >
+                {checkingAvailability ? "Checking…" : "Check dates"}
+              </button>
+            </div>
+            {availability && (
+              <p className={availability.available ? "availability-good" : "availability-bad"}>
+                {availability.available
+                  ? "This package is available for those dates. Booking is confirmed after payment verification."
+                  : "This package is not available for all selected dates. Try another date range."}
+              </p>
+            )}
+            {availabilityError && <p className="availability-bad">{availabilityError}</p>}
+          </section>
           <p className="detail-note">
             Dates and delivery availability are confirmed after you share your booking details.
           </p>
           <Link
-            to={`/checkout?theme=${theme._id}&package=${theme.packages?.[0]?._id}`}
-            className="button button-dark button-wide"
+            to={`/checkout?theme=${theme._id}&package=${selectedPackageId}`}
+            className={
+              theme.availabilityStatus === "unavailable"
+                ? "button button-dark button-wide button-disabled"
+                : "button button-dark button-wide"
+            }
+            aria-disabled={theme.availabilityStatus === "unavailable"}
+            onClick={(event) => {
+              if (theme.availabilityStatus === "unavailable") event.preventDefault();
+            }}
           >
-            Book this theme <ArrowRight size={17} />
+            {theme.availabilityStatus === "unavailable"
+              ? "Currently unavailable"
+              : "Book this theme"}{" "}
+            {theme.availabilityStatus !== "unavailable" && <ArrowRight size={17} />}
           </Link>
         </div>
       </div>

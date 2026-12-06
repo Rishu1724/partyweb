@@ -12,7 +12,6 @@ import publicRoutes from "./routes/public.js";
 import adminRoutes from "./routes/admin.js";
 import User from "./models/User.js";
 import Settings from "./models/Settings.js";
-import { seedThemes } from "./data/seedThemes.js";
 
 dotenv.config({ path: fileURLToPath(new URL("../../.env", import.meta.url)) });
 
@@ -121,7 +120,6 @@ async function start() {
   await connectDatabase();
   await ensureOwner();
   await initializeSettings();
-  await seedThemes();
   const port = Number(process.env.PORT) || 4000;
   app.listen(port, () => console.info(`Party Pop API listening on port ${port}`));
 }

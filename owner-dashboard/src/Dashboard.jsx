@@ -7,12 +7,15 @@ import {
   LogOut,
   MapPin,
   Package,
+  Shapes,
   Search,
   Settings,
   ShieldCheck,
   X,
 } from "lucide-react";
 import * as api from "./services/api.js";
+import ThemeManagement from "./ThemeManagement.jsx";
+import PropInventoryPanel from "./PropInventoryPanel.jsx";
 
 const states = [
   "Booking Confirmed",
@@ -29,6 +32,8 @@ const tabs = [
   ["bookings", ClipboardList, "Bookings"],
   ["payments", CircleDollarSign, "Payments"],
   ["packages", Package, "Packages"],
+  ["themes", Shapes, "Themes"],
+  ["inventory", ClipboardList, "Inventory"],
   ["settings", Settings, "Settings"],
 ];
 const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -134,7 +139,7 @@ function BookingTable({ bookings, onSelect }) {
               </td>
               <td>
                 <span
-                  className={`tag ${booking.paymentStatus === "Paid" ? "tag-green" : "tag-amber"}`}
+                  className={`tag ${booking.paymentStatus === "Paid" ? "tag-green" : booking.paymentStatus === "Not Submitted" ? "tag-neutral" : "tag-amber"}`}
                 >
                   {booking.paymentStatus}
                 </span>
@@ -253,7 +258,7 @@ function BookingDetails({ id, onClose, refresh }) {
           <>
             <div className="drawer-status">
               <span
-                className={`tag ${booking.paymentStatus === "Paid" ? "tag-green" : "tag-amber"}`}
+                className={`tag ${booking.paymentStatus === "Paid" ? "tag-green" : booking.paymentStatus === "Not Submitted" ? "tag-neutral" : "tag-amber"}`}
               >
                 {booking.paymentStatus}
               </span>
@@ -828,6 +833,10 @@ export default function Dashboard() {
           <SettingsPanel />
         ) : section === "packages" ? (
           <PackagesPanel />
+        ) : section === "themes" ? (
+          <ThemeManagement />
+        ) : section === "inventory" ? (
+          <PropInventoryPanel />
         ) : (
           <>
             <div className="page-title">
@@ -917,7 +926,7 @@ export default function Dashboard() {
             <BookingTable
               bookings={
                 section === "payments"
-                  ? bookings.filter((booking) => booking.paymentStatus !== "Paid")
+                  ? bookings.filter((booking) => booking.paymentStatus === "Pending Verification")
                   : bookings
               }
               onSelect={setSelected}

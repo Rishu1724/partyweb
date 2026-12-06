@@ -65,8 +65,8 @@ const bookingSchema = new mongoose.Schema(
     },
     paymentStatus: {
       type: String,
-      enum: ["Pending Verification", "Paid", "Rejected"],
-      default: "Pending Verification",
+      enum: ["Not Submitted", "Pending Verification", "Paid", "Rejected"],
+      default: "Not Submitted",
     },
     payment: {
       reference: { type: String, default: "" },
@@ -87,6 +87,18 @@ const bookingSchema = new mongoose.Schema(
       deductionReason: { type: String, default: "" },
       refundReference: { type: String, default: "" },
       refundedAt: { type: Date },
+    },
+    reservedProps: {
+      type: [
+        new mongoose.Schema(
+          {
+            propKey: { type: String, required: true },
+            quantity: { type: Number, required: true, min: 1 },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
     },
     inventoryReserved: { type: Boolean, default: true },
   },

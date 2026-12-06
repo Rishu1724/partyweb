@@ -147,6 +147,7 @@ export default function CheckoutPage() {
     const formData = new FormData();
     formData.append("reference", paymentReference.trim());
     formData.append("screenshot", paymentFile);
+    formData.append("phone", customer.phone);
     setBusy(true);
     setError("");
     try {

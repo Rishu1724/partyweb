@@ -10,11 +10,18 @@ import Theme from "../models/Theme.js";
 import User from "../models/User.js";
 import AuditLog from "../models/AuditLog.js";
 import Inventory from "../models/Inventory.js";
+import PropAvailability from "../models/PropAvailability.js";
+import PropInventory from "../models/PropInventory.js";
 import { requireOwner } from "../middleware/auth.js";
 import { imageUpload } from "../middleware/upload.js";
 import { createPrivateImageUrl, uploadImage } from "../config/cloudinary.js";
 import { getRentalDateKeys } from "../utils/dates.js";
-import { releaseDates } from "../services/inventory.js";
+import {
+  markPropsRented,
+  markPropsReturned,
+  releaseDates,
+  releasePackageProps,
+} from "../services/inventory.js";
 import { sendWhatsAppTemplate } from "../services/whatsapp.js";
 
 const router = Router();
@@ -26,6 +33,64 @@ const loginLimiter = rateLimit({
   message: { message: "Too many sign-in attempts. Please wait 15 minutes and try again." },
 });
 const phoneDigits = (phone) => phone.replace(/\D/g, "").slice(-10);
+const slugify = (value) =>
+  value
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "");
+const themePayloadSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  category: z.string().trim().min(2).max(60),
+  tagline: z.string().trim().max(150).optional().default(""),
+  description: z.string().trim().min(10).max(300),
+  fullDescription: z.string().trim().max(3000).optional().default(""),
+  colorPalette: z.array(z.string().trim().min(2).max(30)).max(12).default([]),
+  guestCapacity: z.coerce.number().int().min(1).max(200),
+  minGuests: z.coerce.number().int().min(1).max(200).default(1),
+  rentalDurationHours: z.coerce.number().int().min(1).max(720).default(24),
+  coverImage: z.string().url().max(1000),
+  gallery: z.array(z.string().url().max(1000)).max(12).default([]),
+  props: z
+    .array(
+      z.object({
+        key: z.string().trim().min(1).max(60),
+        name: z.string().trim().min(1).max(100),
+        quantity: z.coerce.number().int().min(0).max(1000),
+        unit: z.string().trim().max(30).optional().default("pieces"),
+      }),
+    )
+    .max(100)
+    .default([]),
+  addOns: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(100),
+        price: z.coerce.number().min(0).max(100000),
+      }),
+    )
+    .max(30)
+    .default([]),
+  packages: z
+    .array(
+      z.object({
+        name: z.string().trim().min(2).max(60),
+        rentalPrice: z.coerce.number().min(0).max(1000000),
+        securityDeposit: z.coerce.number().min(0).max(1000000),
+        inventory: z.coerce.number().int().min(0).max(1000),
+        includedItems: z.array(z.string().trim().min(1).max(100)).max(50).default([]),
+        includedPropKeys: z.array(z.string().trim().min(1).max(60)).max(100).default([]),
+        durationDays: z.coerce.number().int().min(1).max(30).default(1),
+        setupAvailable: z.boolean().default(false),
+      }),
+    )
+    .min(1)
+    .max(10),
+  availabilityStatus: z.enum(["available", "unavailable"]).default("available"),
+  featured: z.boolean().default(false),
+  active: z.boolean().default(true),
+});
 const cookieOptions = () => ({
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
@@ -258,13 +323,24 @@ router.patch("/bookings/:id/status", async (req, res, next) => {
         .status(409)
         .json({ message: "Record the deposit refund before completing this booking." });
     }
+    const rentalDates = getRentalDateKeys(
+      booking.rental.startDate.toISOString().slice(0, 10),
+      booking.rental.endDate.toISOString().slice(0, 10),
+    );
+    if (parsed.data.status === "Delivered") {
+      await markPropsRented(booking.theme, booking.reservedProps, rentalDates);
+    }
+    if (parsed.data.status === "Returned") {
+      await markPropsReturned(booking.theme, booking.reservedProps);
+      if (booking.inventoryReserved) {
+        await releaseDates(booking.packageId, rentalDates);
+        booking.inventoryReserved = false;
+      }
+    }
     booking.status = parsed.data.status;
     if (parsed.data.status === "Cancelled" && booking.inventoryReserved) {
-      const dates = getRentalDateKeys(
-        booking.rental.startDate.toISOString().slice(0, 10),
-        booking.rental.endDate.toISOString().slice(0, 10),
-      );
-      await releaseDates(booking.packageId, dates);
+      await releaseDates(booking.packageId, rentalDates);
+      await releasePackageProps(booking.theme, booking.reservedProps, rentalDates);
       booking.inventoryReserved = false;
     }
     await booking.save();
@@ -411,6 +487,273 @@ router.get("/themes", async (_req, res, next) => {
   }
 });
 
+router.post("/themes", async (req, res, next) => {
+  try {
+    const parsed = themePayloadSchema.safeParse(req.body);
+    if (!parsed.success)
+      return res.status(400).json({
+        message: "Check the theme details and try again.",
+        errors: parsed.error.flatten().fieldErrors,
+      });
+    const propKeys = parsed.data.props.map((prop) => prop.key);
+    if (new Set(propKeys).size !== propKeys.length)
+      return res.status(400).json({ message: "Prop keys must be unique within a theme." });
+    if (
+      parsed.data.packages.some((pkg) =>
+        pkg.includedPropKeys.some((key) => !propKeys.includes(key)),
+      )
+    )
+      return res
+        .status(400)
+        .json({ message: "Every package prop key must exist in the theme props list." });
+    const slug = slugify(parsed.data.name);
+    if (await Theme.exists({ slug }))
+      return res.status(409).json({ message: "A theme with this name already exists." });
+    const themeId = `CUS-${new mongoose.Types.ObjectId().toString().slice(-8).toUpperCase()}`;
+    const theme = await Theme.create({
+      ...parsed.data,
+      themeId,
+      slug,
+      isDemo: false,
+    });
+    for (const prop of theme.props) {
+      await PropInventory.create({ themeId: theme._id, propKey: prop.key, total: prop.quantity });
+    }
+    await AuditLog.create({
+      actor: req.user.sub,
+      action: "theme.created",
+      details: { themeId: theme._id, publicThemeId: theme.themeId },
+      ip: req.ip,
+    });
+    res.status(201).json(theme);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put("/themes/:id", async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id))
+      return res.status(404).json({ message: "Theme not found." });
+    const parsed = themePayloadSchema.safeParse(req.body);
+    if (!parsed.success)
+      return res.status(400).json({
+        message: "Check the theme details and try again.",
+        errors: parsed.error.flatten().fieldErrors,
+      });
+    const propKeys = parsed.data.props.map((prop) => prop.key);
+    if (new Set(propKeys).size !== propKeys.length)
+      return res.status(400).json({ message: "Prop keys must be unique within a theme." });
+    if (
+      parsed.data.packages.some((pkg) =>
+        pkg.includedPropKeys.some((key) => !propKeys.includes(key)),
+      )
+    )
+      return res
+        .status(400)
+        .json({ message: "Every package prop key must exist in the theme props list." });
+    const current = await Theme.findById(req.params.id);
+    if (!current) return res.status(404).json({ message: "Theme not found." });
+    const duplicate = await Theme.exists({
+      slug: slugify(parsed.data.name),
+      _id: { $ne: current._id },
+    });
+    if (duplicate)
+      return res.status(409).json({ message: "A theme with this name already exists." });
+
+    for (const nextPackage of parsed.data.packages) {
+      const currentPackage = current.packages.find((item) => item.name === nextPackage.name);
+      if (!currentPackage) continue;
+      const busiestSlot = await Inventory.findOne({ packageId: currentPackage._id })
+        .sort({ reserved: -1 })
+        .lean();
+      if (busiestSlot && busiestSlot.reserved > nextPackage.inventory)
+        return res.status(409).json({
+          message: `Package inventory for "${nextPackage.name}" cannot be lower than an existing date reservation.`,
+        });
+    }
+    const props = parsed.data.props.map((prop) => {
+      const existing = current.props.find((item) => item.key === prop.key);
+      return existing ? { ...prop, _id: existing._id } : prop;
+    });
+    const packages = parsed.data.packages.map((pkg) => {
+      const existing = current.packages.find((item) => item.name === pkg.name);
+      return existing ? { ...pkg, _id: existing._id } : pkg;
+    });
+    current.set({
+      ...parsed.data,
+      slug: slugify(parsed.data.name),
+      props,
+      packages,
+    });
+    await current.save();
+    for (const pkg of current.packages) {
+      await Inventory.updateMany({ packageId: pkg._id }, { $set: { capacity: pkg.inventory } });
+    }
+
+    for (const prop of current.props) {
+      await PropInventory.updateOne(
+        { themeId: current._id, propKey: prop.key },
+        { $setOnInsert: { themeId: current._id, propKey: prop.key, total: prop.quantity } },
+        { upsert: true },
+      );
+    }
+    await AuditLog.create({
+      actor: req.user.sub,
+      action: "theme.updated",
+      details: { themeId: current._id },
+      ip: req.ip,
+    });
+    res.json(current);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete("/themes/:id", async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id))
+      return res.status(404).json({ message: "Theme not found." });
+    const theme = await Theme.findByIdAndUpdate(
+      req.params.id,
+      { $set: { active: false, availabilityStatus: "unavailable" } },
+      { new: true },
+    );
+    if (!theme) return res.status(404).json({ message: "Theme not found." });
+    await AuditLog.create({
+      actor: req.user.sub,
+      action: "theme.archived",
+      details: { themeId: theme._id },
+      ip: req.ip,
+    });
+    res.json({ message: "Theme archived. Existing bookings and inventory history were kept." });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/themes/:id/images", imageUpload.single("image"), async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id))
+      return res.status(404).json({ message: "Theme not found." });
+    if (!req.file) return res.status(400).json({ message: "Select a JPG, PNG or WEBP image." });
+    const theme = await Theme.findById(req.params.id);
+    if (!theme) return res.status(404).json({ message: "Theme not found." });
+    const image = await uploadImage(req.file.buffer, "party-pop/themes");
+    if (req.query.cover === "true") {
+      theme.coverImage = image.secure_url;
+    } else {
+      if (theme.gallery.length >= 12)
+        return res.status(400).json({ message: "A theme can have up to 12 gallery images." });
+      theme.gallery.push(image.secure_url);
+    }
+    await theme.save();
+    await AuditLog.create({
+      actor: req.user.sub,
+      action: "theme.image_uploaded",
+      details: { themeId: theme._id },
+      ip: req.ip,
+    });
+    res.json(theme);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/inventory/props", async (_req, res, next) => {
+  try {
+    const themes = await Theme.find().select("name themeId props").lean();
+    const inventory = await PropInventory.find().lean();
+    const result = themes.flatMap((theme) =>
+      theme.props.map((prop) => {
+        const stock = inventory.find(
+          (item) => item.themeId.toString() === theme._id.toString() && item.propKey === prop.key,
+        );
+        const totals = stock || {
+          total: prop.quantity,
+          reserved: 0,
+          rented: 0,
+          damaged: 0,
+          missing: 0,
+        };
+        return {
+          themeId: theme._id,
+          publicThemeId: theme.themeId,
+          themeName: theme.name,
+          propKey: prop.key,
+          name: prop.name,
+          unit: prop.unit,
+          ...totals,
+          available: Math.max(
+            0,
+            totals.total - totals.reserved - totals.rented - totals.damaged - totals.missing,
+          ),
+        };
+      }),
+    );
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put("/themes/:id/props/:propKey/inventory", async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id))
+      return res.status(404).json({ message: "Theme not found." });
+    const parsed = z
+      .object({
+        total: z.coerce.number().int().min(0).max(10000),
+        damaged: z.coerce.number().int().min(0).max(10000),
+        missing: z.coerce.number().int().min(0).max(10000),
+      })
+      .safeParse(req.body);
+    if (!parsed.success)
+      return res
+        .status(400)
+        .json({ message: "Enter valid total, damaged and missing quantities." });
+    const stock = await PropInventory.findOne({
+      themeId: req.params.id,
+      propKey: req.params.propKey,
+    });
+    if (!stock) return res.status(404).json({ message: "Prop inventory not found." });
+    const unavailable = stock.rented + parsed.data.damaged + parsed.data.missing;
+    if (parsed.data.total < unavailable)
+      return res.status(409).json({
+        message: "Total stock cannot be lower than reserved, rented, damaged and missing items.",
+      });
+    const capacity = parsed.data.total - parsed.data.damaged - parsed.data.missing - stock.rented;
+    const busiestSlot = await PropAvailability.findOne({
+      themeId: stock.themeId,
+      propKey: stock.propKey,
+    })
+      .sort({ reserved: -1 })
+      .lean();
+    if (busiestSlot && busiestSlot.reserved > capacity)
+      return res
+        .status(409)
+        .json({ message: "Stock cannot be reduced below a confirmed date reservation." });
+    stock.set({ ...parsed.data });
+    await stock.save();
+    await PropAvailability.updateMany(
+      { themeId: stock.themeId, propKey: stock.propKey },
+      { $set: { capacity } },
+    );
+    await AuditLog.create({
+      actor: req.user.sub,
+      action: "inventory.updated",
+      details: { themeId: stock.themeId, propKey: stock.propKey, ...parsed.data },
+      ip: req.ip,
+    });
+    res.json({
+      ...stock.toObject(),
+      available: stock.total - stock.reserved - stock.rented - stock.damaged - stock.missing,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.patch("/themes/:id/packages/:packageId", async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id))
@@ -427,6 +770,13 @@ router.patch("/themes/:id/packages/:packageId", async (req, res, next) => {
     const theme = await Theme.findById(req.params.id);
     const pkg = theme?.packages.id(req.params.packageId);
     if (!pkg) return res.status(404).json({ message: "Package not found." });
+    const busiestSlot = await Inventory.findOne({ packageId: pkg._id })
+      .sort({ reserved: -1 })
+      .lean();
+    if (busiestSlot && busiestSlot.reserved > parsed.data.inventory)
+      return res.status(409).json({
+        message: "Package inventory cannot be lower than an existing date reservation.",
+      });
     pkg.set(parsed.data);
     await theme.save();
     await Inventory.updateMany(

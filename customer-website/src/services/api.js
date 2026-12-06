@@ -12,6 +12,11 @@ export async function getTheme(id) {
   return data;
 }
 
+export async function getThemeAvailability(id, params) {
+  const { data } = await api.get(`/themes/${id}/availability`, { params });
+  return data;
+}
+
 export async function getPublicSettings() {
   const { data } = await api.get("/settings/public");
   return data;

@@ -22,10 +22,10 @@ Party Pop is a Vite/React customer site and owner dashboard backed by an Express
    ```
 
 5. Open the customer site at `http://localhost:5173` and the owner dashboard at `http://localhost:5174`.
-6. The API listens on `http://localhost:4000`. The first startup creates the owner account, default business settings, and the initial theme catalogue. Changing `ADMIN_PASSWORD` after the owner has been created does not reset that account's password.
+6. The API listens on `http://localhost:4000`. The first startup creates the owner account and default business settings. Changing `ADMIN_PASSWORD` after the owner has been created does not reset that account's password.
 7. Sign in to the dashboard, set the business phone and UPI ID, upload the business QR, and review package pricing, deposits, and per-date inventory before accepting real bookings.
 
-Themes are inserted only when the theme collection is empty. Their initial catalogue data lives in `backend/src/data/seedThemes.js`; package prices, deposits, and inventory can be updated in the owner dashboard. Replace the illustrative catalogue photography with images you own or have permission to use before launch.
+Run `npm run seed --workspace backend` to upsert the ten demo themes. Re-running it updates only those known demo themes and their initial prop inventory; custom themes, bookings, and existing inventory counts are not deleted. The seed contains sample prices. Replace the illustrative catalogue photography with images you own or have permission to use before launch.
 
 ## Configuration
 
@@ -58,33 +58,40 @@ All responses are JSON except multipart image submissions.
 
 ### Public
 
-| Method | Path                          | Purpose                                                                                        |
-| ------ | ----------------------------- | ---------------------------------------------------------------------------------------------- |
-| `GET`  | `/api/themes`                 | Active themes; optional `featured=true`, `category`, and `search` query values                 |
-| `GET`  | `/api/themes/:id`             | Theme details                                                                                  |
-| `GET`  | `/api/settings/public`        | Public business and UPI checkout settings                                                      |
-| `POST` | `/api/bookings`               | Create a booking; server loads prices and atomically reserves package inventory by rental date |
-| `POST` | `/api/bookings/:id/payment`   | Multipart `reference` and `screenshot` UPI submission                                          |
-| `GET`  | `/api/bookings/:id?phone=...` | Customer booking status lookup using the checkout mobile number                                |
-| `GET`  | `/api/_health`                | API and Mongo connection status                                                                |
+| Method | Path                           | Purpose                                                                                        |
+| ------ | ------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `GET`  | `/api/themes`                  | Active themes; optional `featured=true`, `category`, and `search` query values                 |
+| `GET`  | `/api/themes/:id`              | Theme details                                                                                  |
+| `GET`  | `/api/themes/:id/availability` | Check package and physical prop availability for rental dates                                  |
+| `GET`  | `/api/settings/public`         | Public business and UPI checkout settings                                                      |
+| `POST` | `/api/bookings`                | Create a booking; server loads prices and atomically reserves package inventory by rental date |
+| `POST` | `/api/bookings/:id/payment`    | Multipart `reference` and `screenshot` UPI submission                                          |
+| `GET`  | `/api/bookings/:id?phone=...`  | Customer booking status lookup using the checkout mobile number                                |
+| `GET`  | `/api/_health`                 | API and Mongo connection status                                                                |
 
 ### Owner
 
 Owner endpoints require the `party_owner` HTTP-only session cookie.
 
-| Method       | Path                                        | Purpose                                             |
-| ------------ | ------------------------------------------- | --------------------------------------------------- |
-| `POST`       | `/api/admin/login`                          | Owner sign-in                                       |
-| `POST`       | `/api/admin/logout`                         | Clear owner session                                 |
-| `GET`        | `/api/admin/bookings`                       | Search and filter bookings                          |
-| `GET`        | `/api/admin/bookings/:id`                   | Booking, delivery address, coordinates and map link |
-| `POST`       | `/api/admin/bookings/:id/verify-payment`    | Approve or reject a submitted payment               |
-| `PATCH`      | `/api/admin/bookings/:id/status`            | Advance/cancel a booking                            |
-| `PATCH`      | `/api/admin/bookings/:id/refund`            | Record a manually sent UPI deposit refund           |
-| `GET`, `PUT` | `/api/admin/settings`                       | Read/update business settings                       |
-| `POST`       | `/api/admin/settings/qr`                    | Upload/replace the business UPI QR                  |
-| `GET`        | `/api/admin/themes`                         | List themes and packages                            |
-| `PATCH`      | `/api/admin/themes/:id/packages/:packageId` | Update rental price, deposit, and daily inventory   |
+| Method       | Path                                             | Purpose                                               |
+| ------------ | ------------------------------------------------ | ----------------------------------------------------- |
+| `POST`       | `/api/admin/login`                               | Owner sign-in                                         |
+| `POST`       | `/api/admin/logout`                              | Clear owner session                                   |
+| `GET`        | `/api/admin/bookings`                            | Search and filter bookings                            |
+| `GET`        | `/api/admin/bookings/:id`                        | Booking, delivery address, coordinates and map link   |
+| `POST`       | `/api/admin/bookings/:id/verify-payment`         | Approve or reject a submitted payment                 |
+| `PATCH`      | `/api/admin/bookings/:id/status`                 | Advance/cancel a booking                              |
+| `PATCH`      | `/api/admin/bookings/:id/refund`                 | Record a manually sent UPI deposit refund             |
+| `GET`, `PUT` | `/api/admin/settings`                            | Read/update business settings                         |
+| `POST`       | `/api/admin/settings/qr`                         | Upload/replace the business UPI QR                    |
+| `GET`        | `/api/admin/themes`                              | List themes and packages                              |
+| `POST`       | `/api/admin/themes`                              | Create a theme with validated packages and props      |
+| `PUT`        | `/api/admin/themes/:id`                          | Update theme details and packages                     |
+| `DELETE`     | `/api/admin/themes/:id`                          | Archive a theme without deleting history              |
+| `POST`       | `/api/admin/themes/:id/images`                   | Upload a cover or gallery image                       |
+| `GET`        | `/api/admin/inventory/props`                     | List physical prop inventory                          |
+| `PUT`        | `/api/admin/themes/:id/props/:propKey/inventory` | Update physical prop stock, damage, and missing count |
+| `PATCH`      | `/api/admin/themes/:id/packages/:packageId`      | Update rental price, deposit, and daily inventory     |
 
 ## Important launch checks
 

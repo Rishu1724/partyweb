@@ -22,5 +22,17 @@ export const uploadQr = async (file) => {
   return (await api.post("/settings/qr", body)).data;
 };
 export const getThemes = async () => (await api.get("/themes")).data;
+export const createTheme = async (payload) => (await api.post("/themes", payload)).data;
+export const updateTheme = async (id, payload) => (await api.put(`/themes/${id}`, payload)).data;
+export const archiveTheme = async (id) => api.delete(`/themes/${id}`);
+export const getPropInventory = async () => (await api.get("/inventory/props")).data;
+export const updatePropInventory = async (themeId, propKey, payload) =>
+  (await api.put(`/themes/${themeId}/props/${encodeURIComponent(propKey)}/inventory`, payload))
+    .data;
+export const uploadThemeImage = async (themeId, file, cover = false) => {
+  const body = new FormData();
+  body.append("image", file);
+  return (await api.post(`/themes/${themeId}/images?cover=${cover}`, body)).data;
+};
 export const updatePackage = async (themeId, packageId, payload) =>
   (await api.patch(`/themes/${themeId}/packages/${packageId}`, payload)).data;
