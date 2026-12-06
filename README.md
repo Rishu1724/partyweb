@@ -71,6 +71,19 @@ npm start
 
 `npm start` starts the API. Serve each Vite build from a static host and configure `/api` to reach the API, or deploy behind a same-site reverse proxy. The owner session cookie uses `SameSite=Strict`; production deployments should keep the customer site, dashboard and API on the same site, enable HTTPS, and set `CLIENT_ORIGINS` to the exact trusted origins.
 
+## Deploy separate Netlify sites
+
+Deploy the customer website and owner dashboard as two separate Netlify sites connected to this repository. For both sites, keep the repository root as the base directory so npm can install the workspaces and use the root lockfile.
+
+| Netlify site | Build command | Publish directory |
+| --- | --- | --- |
+| Customer website | `npm run build --workspace customer-website` | `customer-website/dist` |
+| Owner dashboard | `npm run build --workspace owner-dashboard` | `owner-dashboard/dist` |
+
+Each frontend includes a `public/_redirects` file. It proxies `/api/*` to the Render API and routes other paths to the SPA entry point. The browser therefore calls its own Netlify origin, which keeps the owner session cookie same-site while the Netlify proxy forwards API requests to Render. Update both redirect files if the Render service URL changes.
+
+In the Render Web Service environment, set `CLIENT_ORIGINS` to the exact HTTPS origins assigned by Netlify for both sites, separated by a comma (for example, `https://customer-name.netlify.app,https://owner-name.netlify.app`). Include custom domains too if you use them. Redeploy the API after changing this setting. Do not put backend secrets in Netlify.
+
 ## API overview
 
 All responses are JSON except multipart image submissions.
