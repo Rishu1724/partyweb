@@ -11,34 +11,44 @@ export async function sendWhatsAppTemplate(booking, templateName, values) {
   if (!config) return;
   const version = process.env.WHATSAPP_API_VERSION || "v21.0";
   try {
-    const response = await fetch(`https://graph.facebook.com/${version}/${config.phoneNumberId}/messages`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${config.token}`,
-        "Content-Type": "application/json"
+    const response = await fetch(
+      `https://graph.facebook.com/${version}/${config.phoneNumberId}/messages`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${config.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          messaging_product: "whatsapp",
+          recipient_type: "individual",
+          to: `91${booking.customer.phone}`,
+          type: "template",
+          template: {
+            name: config.name,
+            language: { code: "en" },
+            components: [
+              {
+                type: "body",
+                parameters: values.map((value) => ({ type: "text", text: String(value) })),
+              },
+            ],
+          },
+        }),
       },
-      body: JSON.stringify({
-        messaging_product: "whatsapp",
-        recipient_type: "individual",
-        to: `91${booking.customer.phone}`,
-        type: "template",
-        template: {
-          name: config.name,
-          language: { code: "en" },
-          components: [{
-            type: "body",
-            parameters: values.map((value) => ({ type: "text", text: String(value) }))
-          }]
-        }
-      })
-    });
+    );
     if (!response.ok) {
       const body = await response.text();
-      console.error(`WhatsApp template "${config.name}" failed for ${booking.bookingNumber}: ${response.status} ${body}`);
+      console.error(
+        `WhatsApp template "${config.name}" failed for ${booking.bookingNumber}: ${response.status} ${body}`,
+      );
       return;
     }
     console.info(`WhatsApp template "${config.name}" sent for ${booking.bookingNumber}`);
   } catch (error) {
-    console.error(`WhatsApp template "${config.name}" could not be sent for ${booking.bookingNumber}:`, error);
+    console.error(
+      `WhatsApp template "${config.name}" could not be sent for ${booking.bookingNumber}:`,
+      error,
+    );
   }
 }

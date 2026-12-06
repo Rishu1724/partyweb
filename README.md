@@ -29,17 +29,17 @@ Themes are inserted only when the theme collection is empty. Their initial catal
 
 ## Configuration
 
-| Variable | Purpose |
-| --- | --- |
-| `MONGODB_URI` | MongoDB connection string |
-| `JWT_SECRET` | Owner session signing secret; use a unique secret of 32+ characters |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Initial owner credentials |
-| `CLIENT_ORIGINS` | Comma-separated exact browser origins allowed by CORS and the origin check |
-| `BUSINESS_NAME`, `BUSINESS_PHONE`, `UPI_ID` | Initial public business settings; owner settings take precedence |
-| `CLOUDINARY_*` | Server-side Cloudinary credentials for QR and payment-image storage |
-| `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Optional WhatsApp Business Cloud API credentials; never expose these in Vite variables |
-| `WHATSAPP_TEMPLATE_*` | Approved English template names matching the parameter order in `backend/src/services/whatsapp.js` |
-| `WHATSAPP_API_VERSION` | Graph API version, default `v21.0` |
+| Variable                                            | Purpose                                                                                            |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `MONGODB_URI`                                       | MongoDB connection string                                                                          |
+| `JWT_SECRET`                                        | Owner session signing secret; use a unique secret of 32+ characters                                |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD`                     | Initial owner credentials                                                                          |
+| `CLIENT_ORIGINS`                                    | Comma-separated exact browser origins allowed by CORS and the origin check                         |
+| `BUSINESS_NAME`, `BUSINESS_PHONE`, `UPI_ID`         | Initial public business settings; owner settings take precedence                                   |
+| `CLOUDINARY_*`                                      | Server-side Cloudinary credentials for QR and payment-image storage                                |
+| `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Optional WhatsApp Business Cloud API credentials; never expose these in Vite variables             |
+| `WHATSAPP_TEMPLATE_*`                               | Approved English template names matching the parameter order in `backend/src/services/whatsapp.js` |
+| `WHATSAPP_API_VERSION`                              | Graph API version, default `v21.0`                                                                 |
 
 WhatsApp Cloud API messages are sent only when the customer explicitly opts in and both the credentials and corresponding approved template are configured. The site has a `wa.me` click-to-chat fallback. The customer location pin is a static delivery location, not live tracking.
 
@@ -58,33 +58,33 @@ All responses are JSON except multipart image submissions.
 
 ### Public
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/api/themes` | Active themes; optional `featured=true`, `category`, and `search` query values |
-| `GET` | `/api/themes/:id` | Theme details |
-| `GET` | `/api/settings/public` | Public business and UPI checkout settings |
-| `POST` | `/api/bookings` | Create a booking; server loads prices and atomically reserves package inventory by rental date |
-| `POST` | `/api/bookings/:id/payment` | Multipart `reference` and `screenshot` UPI submission |
-| `GET` | `/api/bookings/:id?phone=...` | Customer booking status lookup using the checkout mobile number |
-| `GET` | `/api/_health` | API and Mongo connection status |
+| Method | Path                          | Purpose                                                                                        |
+| ------ | ----------------------------- | ---------------------------------------------------------------------------------------------- |
+| `GET`  | `/api/themes`                 | Active themes; optional `featured=true`, `category`, and `search` query values                 |
+| `GET`  | `/api/themes/:id`             | Theme details                                                                                  |
+| `GET`  | `/api/settings/public`        | Public business and UPI checkout settings                                                      |
+| `POST` | `/api/bookings`               | Create a booking; server loads prices and atomically reserves package inventory by rental date |
+| `POST` | `/api/bookings/:id/payment`   | Multipart `reference` and `screenshot` UPI submission                                          |
+| `GET`  | `/api/bookings/:id?phone=...` | Customer booking status lookup using the checkout mobile number                                |
+| `GET`  | `/api/_health`                | API and Mongo connection status                                                                |
 
 ### Owner
 
 Owner endpoints require the `party_owner` HTTP-only session cookie.
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `POST` | `/api/admin/login` | Owner sign-in |
-| `POST` | `/api/admin/logout` | Clear owner session |
-| `GET` | `/api/admin/bookings` | Search and filter bookings |
-| `GET` | `/api/admin/bookings/:id` | Booking, delivery address, coordinates and map link |
-| `POST` | `/api/admin/bookings/:id/verify-payment` | Approve or reject a submitted payment |
-| `PATCH` | `/api/admin/bookings/:id/status` | Advance/cancel a booking |
-| `PATCH` | `/api/admin/bookings/:id/refund` | Record a manually sent UPI deposit refund |
-| `GET`, `PUT` | `/api/admin/settings` | Read/update business settings |
-| `POST` | `/api/admin/settings/qr` | Upload/replace the business UPI QR |
-| `GET` | `/api/admin/themes` | List themes and packages |
-| `PATCH` | `/api/admin/themes/:id/packages/:packageId` | Update rental price, deposit, and daily inventory |
+| Method       | Path                                        | Purpose                                             |
+| ------------ | ------------------------------------------- | --------------------------------------------------- |
+| `POST`       | `/api/admin/login`                          | Owner sign-in                                       |
+| `POST`       | `/api/admin/logout`                         | Clear owner session                                 |
+| `GET`        | `/api/admin/bookings`                       | Search and filter bookings                          |
+| `GET`        | `/api/admin/bookings/:id`                   | Booking, delivery address, coordinates and map link |
+| `POST`       | `/api/admin/bookings/:id/verify-payment`    | Approve or reject a submitted payment               |
+| `PATCH`      | `/api/admin/bookings/:id/status`            | Advance/cancel a booking                            |
+| `PATCH`      | `/api/admin/bookings/:id/refund`            | Record a manually sent UPI deposit refund           |
+| `GET`, `PUT` | `/api/admin/settings`                       | Read/update business settings                       |
+| `POST`       | `/api/admin/settings/qr`                    | Upload/replace the business UPI QR                  |
+| `GET`        | `/api/admin/themes`                         | List themes and packages                            |
+| `PATCH`      | `/api/admin/themes/:id/packages/:packageId` | Update rental price, deposit, and daily inventory   |
 
 ## Important launch checks
 

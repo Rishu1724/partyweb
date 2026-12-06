@@ -1,6 +1,7 @@
 {
   "name": "party-rental-system",
   "private": true,
+  "type": "module",
   "version": "1.0.0",
   "workspaces": [
     "customer-website",
@@ -10,10 +11,19 @@
   "scripts": {
     "dev": "concurrently \"npm run dev --workspace customer-website\" \"npm run dev --workspace owner-dashboard\" \"npm run dev --workspace backend\"",
     "build": "npm run build --workspace customer-website && npm run build --workspace owner-dashboard",
+    "format": "prettier --write \"**/*.{js,jsx,json,md,css,html}\"",
+    "format:check": "prettier --check \"**/*.{js,jsx,json,md,css,html}\"",
+    "lint": "eslint .",
     "test": "npm run test --workspace backend",
     "start": "npm run start --workspace backend"
   },
   "devDependencies": {
-    "concurrently": "^9.1.2"
+    "@eslint/js": "^10.0.1",
+    "concurrently": "^9.1.2",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2"
   }
 }

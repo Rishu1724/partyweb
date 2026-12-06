@@ -10,5 +10,5 @@ export const imageUpload = multer({
       return callback(error);
     }
     callback(null, true);
-  }
+  },
 });
