@@ -2,6 +2,14 @@
 
 Party Pop is a Vite/React customer site and owner dashboard backed by an Express API, Firebase Firestore, and MongoDB. Themes and bookings are stored in Firestore; owner accounts, business settings, audit logs, and package/prop inventory remain in MongoDB. The rental workflow includes theme discovery, date-based inventory reservations, customer delivery details and consented map pins, UPI payment submissions, owner verification, delivery status updates, and deposit-refund records.
 
+| Customer website | Owner dashboard | API |
+| --- | --- | --- |
+| [partypops.netlify.app](https://partypops.netlify.app/) | [partyowner.netlify.app](https://partyowner.netlify.app/) | [partyweb.onrender.com](https://partyweb.onrender.com/) |
+
+![Casino Royale demo theme](customer-website/public/demo-themes/casino-royale.jpg)
+
+*Demo catalogue image. Seeded themes and prices are examples, not real offers.*
+
 ## Requirements
 
 - Node.js 20 or newer
@@ -83,6 +91,8 @@ Deploy the customer website and owner dashboard as two separate Netlify sites co
 Each frontend includes a `public/_redirects` file. It proxies `/api/*` to the Render API and routes other paths to the SPA entry point. The browser therefore calls its own Netlify origin, which keeps the owner session cookie same-site while the Netlify proxy forwards API requests to Render. Update both redirect files if the Render service URL changes.
 
 In the Render Web Service environment, set `CLIENT_ORIGINS` to the exact HTTPS origins assigned by Netlify for both sites, separated by a comma (for example, `https://customer-name.netlify.app,https://owner-name.netlify.app`). Include custom domains too if you use them. Redeploy the API after changing this setting. Do not put backend secrets in Netlify.
+
+For Firebase Admin on Render, add the service-account JSON as a **Secret File** named `firebase-service-account.json` in the Web Service's Environment settings. Set `GOOGLE_APPLICATION_CREDENTIALS` in its linked Environment Group to `/etc/secrets/firebase-service-account.json`. Do not use a local `/Users/...` path or commit the JSON key. Grant the service account Firestore access and redeploy after changing the secret.
 
 ## API overview
 
