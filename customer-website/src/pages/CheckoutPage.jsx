@@ -1,19 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, CheckCircle2, Copy, ShieldCheck, Upload } from "lucide-react";
-import { getPublicSettings, getTheme, submitBooking, submitPayment } from "../services/api.js";
-import LocationPicker from "../components/LocationPicker.jsx";
-
-const initialAddress = {
-  line1: "",
-  building: "",
-  street: "",
-  area: "",
-  city: "Bengaluru",
-  postalCode: "",
-  landmark: "",
-  instructions: "",
-};
+import { ArrowLeft, ArrowRight, CheckCircle2, ShieldCheck } from "lucide-react";
+import {
+  createPaymentOrder,
+  getCustomerAddresses,
+  getPublicSettings,
+  getTheme,
+  submitBooking,
+  verifyPayment,
+} from "../services/api.js";
 const localDate = () => {
   const now = new Date();
   return [
@@ -23,6 +18,18 @@ const localDate = () => {
   ].join("-");
 };
 
+function loadRazorpayCheckout() {
+  if (window.Razorpay) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("Secure checkout could not be loaded."));
+    document.body.appendChild(script);
+  });
+}
+
 export default function CheckoutPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -30,15 +37,12 @@ export default function CheckoutPage() {
   const [settings, setSettings] = useState({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [step, setStep] = useState(1);
   const [booking, setBooking] = useState(null);
-  const [paymentFile, setPaymentFile] = useState(null);
-  const [paymentReference, setPaymentReference] = useState("");
-  const [location, setLocation] = useState(null);
-  const [address, setAddress] = useState(initialAddress);
-  const [customer, setCustomer] = useState({ name: "", phone: "", email: "" });
-  const [whatsappOptIn, setWhatsappOptIn] = useState(false);
+  const [paymentAwaitingConfirmation, setPaymentAwaitingConfirmation] = useState(false);
+  const [addresses, setAddresses] = useState([]);
+  const [addressId, setAddressId] = useState("");
+  const [bookingConfirmed, setBookingConfirmed] = useState(false);
   const [rental, setRental] = useState({
     startDate: "",
     endDate: "",
@@ -52,6 +56,14 @@ export default function CheckoutPage() {
     getPublicSettings()
       .then(setSettings)
       .catch(() => setError("Payment and business details could not be loaded."));
+    getCustomerAddresses()
+      .then(({ addresses: savedAddresses }) => {
+        setAddresses(savedAddresses);
+        setAddressId(
+          (current) => current || savedAddresses.find((item) => item.isDefault)?.id || "",
+        );
+      })
+      .catch(() => setError("Your saved delivery addresses could not be loaded."));
     const themeId = params.get("theme");
     if (themeId)
       getTheme(themeId)
@@ -81,27 +93,24 @@ export default function CheckoutPage() {
     rentalTotal + deliveryFee + setupFee + (selectedPackage?.securityDeposit || 0);
   const payableAmount = booking?.charges.total ?? estimatedAmount;
 
-  function changeCustomer(event) {
-    setCustomer((current) => ({ ...current, [event.target.name]: event.target.value }));
-  }
-
-  function changeAddress(event) {
-    setAddress((current) => ({ ...current, [event.target.name]: event.target.value }));
-  }
-
   function changeRental(event) {
     setRental((current) => ({ ...current, [event.target.name]: event.target.value }));
   }
 
   function validateBeforePayment() {
     if (!theme || !selectedPackage) return "Please choose a rental theme before checkout.";
-    if (!location) return "Select your delivery pin on the map or use your current location.";
-    if (!/^[6-9]\d{9}$/.test(customer.phone.replace(/\D/g, "").slice(-10)))
-      return "Enter a valid 10-digit Indian mobile number.";
+    const selectedAddress = addresses.find((item) => item.id === addressId);
+    if (!selectedAddress) return "Add or choose a saved delivery address.";
+    if (!bookingConfirmed) return "Confirm the booking details before continuing to payment.";
     if (rental.startDate && rental.endDate && rental.endDate < rental.startDate)
       return "The return date must be on or after the rental start date.";
     if (!rental.startDate || !rental.endDate || !rental.deliveryDate)
       return "Choose rental and delivery dates.";
+    const allowedPostalCodes = settings.serviceablePostalCodes || ["560078"];
+    if (!allowedPostalCodes.includes(selectedAddress.postalCode.trim())) {
+      const label = settings.serviceAreaLabel || "Kumaraswamy Layout";
+      return `We currently deliver only to ${label} (PIN code${allowedPostalCodes.length === 1 ? "" : "s"} ${allowedPostalCodes.join(", ")}).`;
+    }
     return "";
   }
 
@@ -116,13 +125,11 @@ export default function CheckoutPage() {
     setBusy(true);
     try {
       const created = await submitBooking({
-        customer,
-        whatsappOptIn,
         themeId: theme._id,
         packageId: selectedPackage._id,
         rental: { ...rental, guests: Number(rental.guests), days },
-        address,
-        location,
+        addressId,
+        bookingConfirmed: true,
       });
       setBooking(created);
       setStep(2);
@@ -136,41 +143,54 @@ export default function CheckoutPage() {
     }
   }
 
-  async function payAndSubmit(event) {
-    event.preventDefault();
-    if (!booking || !paymentReference.trim() || !paymentFile) {
-      setError(
-        "Add your UPI transaction reference and payment screenshot to submit for verification.",
-      );
-      return;
-    }
-    const formData = new FormData();
-    formData.append("reference", paymentReference.trim());
-    formData.append("screenshot", paymentFile);
-    formData.append("phone", customer.phone);
+  async function payWithRazorpay() {
+    if (!booking || paymentAwaitingConfirmation) return;
     setBusy(true);
     setError("");
     try {
-      const result = await submitPayment(booking._id, formData);
-      navigate(`/booking/${result._id}`);
+      await loadRazorpayCheckout();
+      const order = await createPaymentOrder(booking._id);
+      const checkout = new window.Razorpay({
+        key: order.keyId,
+        amount: order.amount,
+        currency: order.currency,
+        name: order.businessName,
+        description: `Booking ${order.bookingNumber}`,
+        order_id: order.orderId,
+        prefill: order.prefill,
+        notes: { bookingNumber: order.bookingNumber },
+        theme: { color: "#262626" },
+        handler: async (response) => {
+          setPaymentAwaitingConfirmation(true);
+          setError("");
+          try {
+            const confirmed = await verifyPayment(booking._id, response);
+            navigate(`/booking/${confirmed._id}`);
+          } catch (requestError) {
+            setError(
+              requestError.response?.data?.message ||
+                "Payment may have completed, but confirmation is still pending. Do not pay again; check your booking status.",
+            );
+          } finally {
+            setBusy(false);
+          }
+        },
+        modal: {
+          ondismiss: () => setBusy(false),
+        },
+      });
+      checkout.on("payment.failed", (response) => {
+        setBusy(false);
+        setError(response.error?.description || "Payment did not complete. Please try again.");
+      });
+      checkout.open();
     } catch (requestError) {
+      setBusy(false);
       setError(
         requestError.response?.data?.message ||
-          "Payment details could not be submitted. Please try again.",
+          requestError.message ||
+          "Secure checkout could not be started. Please try again.",
       );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function copyUpiId() {
-    if (!settings.upiId) return;
-    try {
-      await navigator.clipboard.writeText(settings.upiId);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      setError("Could not copy the UPI ID. Please select and copy it manually.");
     }
   }
 
@@ -208,7 +228,7 @@ export default function CheckoutPage() {
         <p>
           {step === 1
             ? "Share a few details so we can check your dates and delivery."
-            : "Pay by UPI and submit your reference. We verify every payment manually."}
+            : "Pay securely through Razorpay to confirm your booking."}
         </p>
       </div>
       <div className="checkout-steps">
@@ -217,7 +237,7 @@ export default function CheckoutPage() {
         </span>
         <i />
         <span className={step === 2 ? "active" : ""}>
-          02 <small>UPI payment</small>
+          02 <small>Secure payment</small>
         </span>
       </div>
       {error && (
@@ -226,64 +246,50 @@ export default function CheckoutPage() {
         </div>
       )}
       <div className="checkout-layout">
-        <form className="checkout-form" onSubmit={step === 1 ? createBooking : payAndSubmit}>
+        <form className="checkout-form" onSubmit={createBooking}>
           {step === 1 ? (
             <>
               <section className="form-section">
                 <div className="form-section-title">
                   <span>01</span>
                   <div>
-                    <h2>Your details</h2>
-                    <p>We’ll use these to coordinate your booking.</p>
+                    <h2>Choose your delivery address</h2>
+                    <p>Only your saved, verified delivery details can be used for checkout.</p>
                   </div>
                 </div>
-                <div className="form-grid">
-                  <label>
-                    Full name
-                    <input
-                      required
-                      name="name"
-                      autoComplete="name"
-                      value={customer.name}
-                      onChange={changeCustomer}
-                      placeholder="Your name"
-                    />
-                  </label>
-                  <label>
-                    Mobile number
-                    <input
-                      required
-                      name="phone"
-                      type="tel"
-                      autoComplete="tel"
-                      value={customer.phone}
-                      onChange={changeCustomer}
-                      placeholder="+91 98765 43210"
-                    />
-                  </label>
-                  <label className="full-field">
-                    Email <span className="optional">(optional)</span>
-                    <input
-                      name="email"
-                      type="email"
-                      autoComplete="email"
-                      value={customer.email}
-                      onChange={changeCustomer}
-                      placeholder="you@example.com"
-                    />
-                  </label>
-                </div>
-                <label className="whatsapp-opt-in">
-                  <input
-                    type="checkbox"
-                    checked={whatsappOptIn}
-                    onChange={(event) => setWhatsappOptIn(event.target.checked)}
-                  />
-                  <span>
-                    Send me booking and delivery updates on WhatsApp. I can contact you there if I
-                    need help.
-                  </span>
-                </label>
+                {addresses.length ? (
+                  <div className="checkout-address-options">
+                    {addresses.map((savedAddress) => (
+                      <label className="checkout-address-option" key={savedAddress.id}>
+                        <input
+                          type="radio"
+                          name="deliveryAddress"
+                          value={savedAddress.id}
+                          checked={addressId === savedAddress.id}
+                          onChange={() => setAddressId(savedAddress.id)}
+                        />
+                        <span>
+                          <strong>
+                            {savedAddress.label}
+                            {savedAddress.isDefault ? " · Default" : ""}
+                          </strong>
+                          <small>
+                            {savedAddress.houseNumber}, {savedAddress.street}, {savedAddress.area},{" "}
+                            {savedAddress.city} {savedAddress.postalCode}
+                          </small>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="notice">
+                    No saved addresses yet. Add one in your{" "}
+                    <Link to="/account#addresses">account</Link> before booking.
+                  </div>
+                )}
+                <Link className="button button-outline" to="/account#addresses">
+                  Manage delivery addresses
+                </Link>
               </section>
               <section className="form-section">
                 <div className="form-section-title">
@@ -362,16 +368,22 @@ export default function CheckoutPage() {
                 <div className="form-section-title">
                   <span>03</span>
                   <div>
-                    <h2>Where's the party?</h2>
-                    <p>We'll deliver and collect your rentals at this address.</p>
+                    <h2>Confirm your booking</h2>
+                    <p>We’ll use your saved profile and delivery address for this rental.</p>
                   </div>
                 </div>
-                <LocationPicker
-                  address={address}
-                  onAddressChange={changeAddress}
-                  location={location}
-                  onLocationChange={setLocation}
-                />
+                <label className="auth-check">
+                  <input
+                    type="checkbox"
+                    checked={bookingConfirmed}
+                    onChange={(event) => setBookingConfirmed(event.target.checked)}
+                    required
+                  />
+                  <span>
+                    I confirm the selected theme, rental dates, saved delivery address, and
+                    displayed total.
+                  </span>
+                </label>
               </section>
               <div className="deposit-policy">
                 <ShieldCheck size={19} />
@@ -394,76 +406,37 @@ export default function CheckoutPage() {
                 <div className="form-section-title">
                   <span>04</span>
                   <div>
-                    <h2>Pay securely with UPI</h2>
+                    <h2>Pay securely with Razorpay</h2>
                     <p>
-                      Booking <strong>{booking.bookingNumber}</strong> · Scan with any UPI app.
+                      Booking <strong>{booking.bookingNumber}</strong>
                     </p>
                   </div>
                 </div>
-                {settings.upiQrUrl ? (
-                  <img className="upi-qr" src={settings.upiQrUrl} alt="Business UPI QR code" />
-                ) : (
-                  <div className="qr-missing">
-                    The business UPI QR code hasn't been configured yet. Please contact us on
-                    WhatsApp before paying.
-                  </div>
-                )}
                 <div className="amount-pay">₹{payableAmount.toLocaleString("en-IN")}</div>
-                <p className="muted centered">Exact amount to pay for this booking</p>
-                <div className="upi-id">
-                  <span>{settings.upiId || "UPI ID not configured"}</span>
-                  <button type="button" onClick={copyUpiId} disabled={!settings.upiId}>
-                    <Copy size={15} />
-                    {copied ? "Copied" : "Copy"}
-                  </button>
-                </div>
+                <p className="muted centered">Exact amount, including the refundable deposit</p>
                 <p className="security-note">
-                  <ShieldCheck size={16} /> Your booking stays pending until we verify the payment
-                  in our account. Screenshots alone aren't proof of payment.
-                </p>
-              </section>
-              <section className="form-section">
-                <div className="form-section-title">
-                  <span>05</span>
-                  <div>
-                    <h2>Submit payment details</h2>
-                    <p>Enter the UPI reference shown in your payment app.</p>
-                  </div>
-                </div>
-                <label>
-                  UPI transaction reference number
-                  <input
-                    required
-                    value={paymentReference}
-                    onChange={(e) => setPaymentReference(e.target.value)}
-                    placeholder="12-digit UTR / transaction ID"
-                  />
-                </label>
-                <label className="upload-field">
-                  <Upload size={19} />
-                  <span>
-                    {paymentFile ? paymentFile.name : "Upload payment screenshot (PNG, JPG, WEBP)"}
-                  </span>
-                  <input
-                    required
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    onChange={(e) => setPaymentFile(e.target.files?.[0] || null)}
-                  />
-                </label>
-                <p className="privacy-note">
-                  Your screenshot is used only to help identify the payment. We still verify the
-                  actual credit manually.
+                  <ShieldCheck size={16} /> Your payment is confirmed only after Razorpay verifies
+                  it with our server.
                 </p>
               </section>
               <button
-                type="submit"
+                type="button"
                 className="button button-dark button-wide"
-                disabled={busy || !settings.upiQrUrl}
+                onClick={payWithRazorpay}
+                disabled={busy || paymentAwaitingConfirmation}
               >
-                {busy ? "Submitting payment…" : "Submit for verification"}{" "}
+                {busy
+                  ? "Opening secure checkout…"
+                  : paymentAwaitingConfirmation
+                    ? "Payment confirmation pending"
+                    : "Pay with Razorpay"}{" "}
                 {!busy && <CheckCircle2 size={17} />}
               </button>
+              {paymentAwaitingConfirmation && (
+                <Link className="button button-outline button-wide" to={`/booking/${booking._id}`}>
+                  Check booking status
+                </Link>
+              )}
             </>
           )}
         </form>

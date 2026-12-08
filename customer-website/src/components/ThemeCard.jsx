@@ -17,7 +17,6 @@ export default function ThemeCard({ theme }) {
           loading="lazy"
         />
         <span className="theme-category">{theme.category}</span>
-        {theme.isDemo && <span className="theme-demo-badge">Demo preview</span>}
         {theme.availabilityStatus === "unavailable" && (
           <span className="theme-unavailable">Temporarily unavailable</span>
         )}

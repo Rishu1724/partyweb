@@ -3,8 +3,6 @@ import { z } from "zod";
 import mongoose from "mongoose";
 import { Theme, Booking, isValidDocumentId } from "../models/firestoreModels.js";
 import Settings from "../models/Settings.js";
-import { imageUpload } from "../middleware/upload.js";
-import { deleteImage, uploadImage } from "../config/cloudinary.js";
 import { getRentalDateKeys, getIndiaDateKey } from "../utils/dates.js";
 import {
   reserveDates,
@@ -16,21 +14,27 @@ import Inventory from "../models/Inventory.js";
 import PropAvailability from "../models/PropAvailability.js";
 import PropInventory from "../models/PropInventory.js";
 import { sendWhatsAppTemplate } from "../services/whatsapp.js";
+import CustomerAddress from "../models/CustomerAddress.js";
+import NotificationConsent from "../models/NotificationConsent.js";
+import { requireCheckoutReady, requireCustomer } from "../middleware/auth.js";
+import {
+  confirmCapturedPayment,
+  getRazorpayClient,
+  verifyCheckoutSignature,
+  verifyWebhookSignature,
+} from "../services/razorpay.js";
+import {
+  DEFAULT_SERVICEABLE_POSTAL_CODES,
+  isServiceablePostalCode,
+} from "../utils/serviceAreas.js";
 
 const router = Router();
 
 const bookingSchema = z.object({
-  customer: z.object({
-    name: z.string().trim().min(2).max(100),
-    phone: z
-      .string()
-      .trim()
-      .regex(/^[+\d\s()-]{10,20}$/),
-    email: z.string().trim().email().max(254).optional().or(z.literal("")),
-  }),
-  whatsappOptIn: z.boolean().default(false),
   themeId: z.string().refine(isValidDocumentId),
   packageId: z.string().refine(isValidDocumentId),
+  addressId: z.string().refine(isValidDocumentId),
+  bookingConfirmed: z.literal(true),
   rental: z.object({
     startDate: z.string().date(),
     endDate: z.string().date(),
@@ -38,23 +42,6 @@ const bookingSchema = z.object({
     deliveryTime: z.string().max(40).optional().default(""),
     guests: z.coerce.number().int().min(1).max(200),
     service: z.enum(["delivery", "setup", "pickup"]),
-  }),
-  address: z.object({
-    line1: z.string().trim().min(1).max(100),
-    building: z.string().trim().max(120).optional().default(""),
-    street: z.string().trim().min(1).max(150),
-    area: z.string().trim().min(1).max(100),
-    city: z.string().trim().min(1).max(80),
-    postalCode: z
-      .string()
-      .trim()
-      .regex(/^\d{6}$/),
-    landmark: z.string().trim().max(120).optional().default(""),
-    instructions: z.string().trim().max(300).optional().default(""),
-  }),
-  location: z.object({
-    latitude: z.coerce.number().min(-90).max(90),
-    longitude: z.coerce.number().min(-180).max(180),
   }),
 });
 
@@ -111,10 +98,6 @@ router.get("/themes/:id/availability", async (req, res, next) => {
 
     const theme = await Theme.findOne({ _id: req.params.id, active: true }).lean();
     const pkg = theme?.packages.find((item) => item._id.toString() === parsed.data.packageId);
-    if (theme?.isDemo)
-      return res
-        .status(409)
-        .json({ message: "Sample themes are for preview and cannot be booked." });
     if (!theme || !pkg || theme.availabilityStatus !== "available")
       return res.status(404).json({ message: "This package is not available." });
 
@@ -165,17 +148,20 @@ router.get("/settings/public", async (_req, res, next) => {
     res.json({
       businessName: settings?.businessName || process.env.BUSINESS_NAME || "Party Pop",
       businessPhone: settings?.businessPhone || process.env.BUSINESS_PHONE || "",
-      upiId: settings?.upiId || process.env.UPI_ID || "",
-      upiQrUrl: settings?.upiQrUrl || "",
       deliveryCharge: settings?.deliveryCharge ?? 100,
       setupCharge: settings?.setupCharge ?? 500,
+      serviceAreaLabel: settings?.serviceAreaLabel || "Kumaraswamy Layout",
+      serviceablePostalCodes:
+        settings?.serviceablePostalCodes?.length > 0
+          ? settings.serviceablePostalCodes
+          : DEFAULT_SERVICEABLE_POSTAL_CODES,
     });
   } catch (error) {
     next(error);
   }
 });
 
-router.post("/bookings", async (req, res, next) => {
+router.post("/bookings", requireCustomer, requireCheckoutReady, async (req, res, next) => {
   let reserved = [];
   let reservedProps = [];
   let packageId;
@@ -200,20 +186,31 @@ router.post("/bookings", async (req, res, next) => {
     const today = getIndiaDateKey();
     if (input.rental.startDate < today)
       return res.status(400).json({ message: "Rental start date must be today or later." });
+    const savedAddress = await CustomerAddress.findOne({
+      _id: input.addressId,
+      userId: req.customer._id,
+    }).lean();
+    if (!savedAddress)
+      return res.status(400).json({ message: "Choose one of your saved delivery addresses." });
     const settings = await Settings.findOne({ key: "business" }).lean();
     const serviceAreas = settings?.serviceAreas || ["Bengaluru"];
-    if (!serviceAreas.some((area) => area.toLowerCase() === input.address.city.toLowerCase())) {
+    if (!serviceAreas.some((area) => area.toLowerCase() === savedAddress.city.toLowerCase())) {
       return res
         .status(400)
         .json({ message: `We currently deliver in: ${serviceAreas.join(", ")}.` });
     }
+    const serviceablePostalCodes =
+      settings?.serviceablePostalCodes?.length > 0
+        ? settings.serviceablePostalCodes
+        : DEFAULT_SERVICEABLE_POSTAL_CODES;
+    if (!isServiceablePostalCode(savedAddress.postalCode, serviceablePostalCodes)) {
+      const areaLabel = settings?.serviceAreaLabel || "Kumaraswamy Layout";
+      return res.status(400).json({
+        message: `We currently deliver only to ${areaLabel} (PIN code${serviceablePostalCodes.length === 1 ? "" : "s"} ${serviceablePostalCodes.join(", ")}).`,
+      });
+    }
     const theme = await Theme.findOne({ _id: input.themeId, active: true });
     if (!theme) return res.status(404).json({ message: "This theme is no longer available." });
-    if (theme.isDemo)
-      return res.status(409).json({
-        message:
-          "This is a sample theme. The owner must publish a real listing before it can be booked.",
-      });
     const pkg = theme.packages.find((item) => item._id === input.packageId);
     if (!pkg)
       return res.status(404).json({ message: "This rental package is no longer available." });
@@ -244,13 +241,39 @@ router.post("/bookings", async (req, res, next) => {
       deposit: pkg.securityDeposit,
       total: rentalCharge + deliveryCharge + setupCharge + pkg.securityDeposit,
     };
+    const whatsappConsent = await NotificationConsent.findOne({
+      userId: req.customer._id,
+      channel: "whatsapp",
+      optedIn: true,
+    }).lean();
+    const customer = {
+      name: req.customer.fullName,
+      phone: phoneDigits(req.customer.phone),
+      email: req.customer.email,
+      whatsAppNumber: req.customer.whatsAppNumber || "",
+    };
     const booking = await Booking.create({
       bookingNumber: makeBookingNumber(),
-      ...input,
-      customer: { ...input.customer, phone: phoneDigits(input.customer.phone) },
+      customerId: req.customer._id.toString(),
+      customer,
+      whatsappOptIn: Boolean(whatsappConsent && customer.whatsAppNumber),
       theme: theme._id,
       packageId: pkg._id,
       packageName: pkg.name,
+      address: {
+        line1: savedAddress.houseNumber,
+        building: "",
+        street: savedAddress.street,
+        area: savedAddress.area,
+        city: savedAddress.city,
+        postalCode: savedAddress.postalCode,
+        landmark: savedAddress.landmark || "",
+        instructions: savedAddress.deliveryInstructions || "",
+      },
+      location: {
+        latitude: savedAddress.latitude,
+        longitude: savedAddress.longitude,
+      },
       rental: {
         ...input.rental,
         startDate: new Date(input.rental.startDate),
@@ -287,79 +310,182 @@ router.post("/bookings", async (req, res, next) => {
   }
 });
 
-router.post("/bookings/:id/payment", imageUpload.single("screenshot"), async (req, res, next) => {
-  try {
-    if (!isValidDocumentId(req.params.id))
-      return res.status(404).json({ message: "Booking not found." });
-    const reference = typeof req.body.reference === "string" ? req.body.reference.trim() : "";
-    if (!/^[a-zA-Z0-9-]{8,40}$/.test(reference))
-      return res.status(400).json({ message: "Enter a valid UPI transaction reference." });
-    if (!req.file) return res.status(400).json({ message: "Upload your payment screenshot." });
-    const booking = await Booking.findById(req.params.id);
-    if (!booking) return res.status(404).json({ message: "Booking not found." });
-    const submittingPhone = typeof req.body.phone === "string" ? phoneDigits(req.body.phone) : "";
-    if (!submittingPhone || submittingPhone !== booking.customer.phone)
-      return res.status(403).json({
-        message: "Use the mobile number entered for this booking to submit payment details.",
-      });
-    if (booking.status === "Cancelled")
-      return res.status(409).json({ message: "This booking has been cancelled." });
-    if (booking.paymentStatus === "Paid")
-      return res
-        .status(409)
-        .json({ message: "Payment for this booking has already been verified." });
-    const duplicate = await Booking.exists({
-      "payment.reference": reference,
-      _id: { $ne: booking._id },
-    });
-    if (duplicate)
-      return res.status(409).json({
-        message:
-          "This payment reference is already linked to another booking. Contact support if this is an error.",
-      });
-    const image = await uploadImage(req.file.buffer, "party-pop/payment-proofs", {
-      privateImage: true,
-      mimeType: req.file.mimetype,
-    });
-    const previousScreenshotPublicId = booking.payment.screenshotPublicId;
+router.post(
+  "/bookings/:id/payment/order",
+  requireCustomer,
+  requireCheckoutReady,
+  async (req, res, next) => {
     try {
-      booking.payment.reference = reference;
-      booking.payment.screenshotPath = "";
-      booking.payment.screenshotPublicId = image.public_id;
-      booking.payment.screenshotFormat = image.format;
-      booking.payment.submittedAt = new Date();
-      booking.paymentStatus = "Pending Verification";
-      booking.status = "Payment Pending";
-      await booking.save();
+      if (!isValidDocumentId(req.params.id))
+        return res.status(404).json({ message: "Booking not found." });
+      const booking = await Booking.findById(req.params.id);
+      if (!booking || booking.customerId !== req.customer._id.toString())
+        return res.status(404).json({ message: "Booking not found." });
+      if (booking.status === "Cancelled")
+        return res.status(409).json({ message: "This booking has been cancelled." });
+      if (booking.paymentStatus === "Paid")
+        return res
+          .status(409)
+          .json({ message: "Payment for this booking has already been confirmed." });
+      if (booking.status !== "Payment Pending" || booking.paymentStatus === "Pending Verification")
+        return res.status(409).json({ message: "This booking cannot start a new online payment." });
+
+      const amount = Math.round(booking.charges.total * 100);
+      if (!Number.isSafeInteger(amount) || amount <= 0)
+        return res.status(400).json({ message: "This booking has an invalid payment amount." });
+      const { client, keyId } = getRazorpayClient();
+      let order;
+      if (booking.payment?.razorpayOrderId) {
+        order = await client.orders.fetch(booking.payment.razorpayOrderId);
+        if (order.amount !== amount || order.currency !== "INR")
+          return res
+            .status(409)
+            .json({ message: "The saved payment order does not match this booking." });
+      } else {
+        order = await client.orders.create({
+          amount,
+          currency: "INR",
+          receipt: booking.bookingNumber,
+          notes: { bookingId: booking._id, bookingNumber: booking.bookingNumber },
+        });
+        booking.payment.provider = "razorpay";
+        booking.payment.razorpayOrderId = order.id;
+        booking.payment.razorpayAmountPaise = amount;
+        booking.payment.razorpayCurrency = "INR";
+        await booking.save();
+      }
+      res.json({
+        keyId,
+        orderId: order.id,
+        amount: order.amount,
+        currency: order.currency,
+        bookingNumber: booking.bookingNumber,
+        businessName:
+          (await Settings.findOne({ key: "business" }).select("businessName").lean())
+            ?.businessName ||
+          process.env.BUSINESS_NAME ||
+          "Party Pop",
+        prefill: {
+          name: booking.customer.name,
+          email: booking.customer.email || "",
+          contact: booking.customer.phone,
+        },
+      });
     } catch (error) {
-      await deleteImage(image.public_id, { privateImage: true });
-      throw error;
+      next(error);
     }
-    if (previousScreenshotPublicId)
-      await deleteImage(previousScreenshotPublicId, { privateImage: true });
-    res.json({
-      _id: booking._id,
-      bookingNumber: booking.bookingNumber,
-      status: booking.status,
-      paymentStatus: booking.paymentStatus,
-    });
+  },
+);
+
+router.post(
+  "/bookings/:id/payment/verify",
+  requireCustomer,
+  requireCheckoutReady,
+  async (req, res, next) => {
+    try {
+      if (!isValidDocumentId(req.params.id))
+        return res.status(404).json({ message: "Booking not found." });
+      const parsed = z
+        .object({
+          razorpay_order_id: z.string().min(1).max(100),
+          razorpay_payment_id: z.string().min(1).max(100),
+          razorpay_signature: z.string().regex(/^[a-f\d]{64}$/i),
+        })
+        .safeParse(req.body);
+      if (!parsed.success)
+        return res.status(400).json({ message: "The Razorpay payment response is incomplete." });
+
+      const booking = await Booking.findById(req.params.id);
+      if (!booking || booking.customerId !== req.customer._id.toString())
+        return res.status(404).json({ message: "Booking not found." });
+      if (parsed.data.razorpay_order_id !== booking.payment?.razorpayOrderId)
+        return res
+          .status(409)
+          .json({ message: "This payment order does not belong to the booking." });
+      if (
+        !verifyCheckoutSignature(
+          parsed.data.razorpay_order_id,
+          parsed.data.razorpay_payment_id,
+          parsed.data.razorpay_signature,
+          process.env.RAZORPAY_KEY_SECRET,
+        )
+      )
+        return res
+          .status(400)
+          .json({ message: "Razorpay payment signature could not be verified." });
+
+      const result = await confirmCapturedPayment(booking, parsed.data.razorpay_payment_id);
+      if (result.newlyPaid && booking.status !== "Cancelled") {
+        await sendWhatsAppTemplate(booking, process.env.WHATSAPP_TEMPLATE_PAYMENT_VERIFIED, [
+          booking.bookingNumber,
+          booking.customer.name,
+          booking.theme?.name || "Your theme",
+        ]);
+      }
+      res.json({
+        _id: booking._id,
+        bookingNumber: booking.bookingNumber,
+        status: booking.status,
+        paymentStatus: booking.paymentStatus,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+router.post("/webhooks/razorpay", async (req, res, next) => {
+  try {
+    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+    if (!webhookSecret)
+      return res.status(503).json({ message: "Razorpay webhooks are not configured." });
+    const signature = req.get("x-razorpay-signature");
+    if (!verifyWebhookSignature(req.body, signature, webhookSecret))
+      return res.status(400).json({ message: "Razorpay webhook signature is invalid." });
+
+    let event;
+    try {
+      event = JSON.parse(req.body.toString("utf8"));
+    } catch {
+      return res.status(400).json({ message: "Razorpay webhook payload is invalid." });
+    }
+    if (event.event !== "payment.captured") return res.sendStatus(200);
+    const paymentId = event.payload?.payment?.entity?.id;
+    const orderId = event.payload?.payment?.entity?.order_id;
+    if (!paymentId || !orderId)
+      return res.status(400).json({ message: "Payment details are missing." });
+    const booking = await Booking.findOne({ "payment.razorpayOrderId": orderId });
+    if (!booking) {
+      console.error(
+        `Captured Razorpay payment ${paymentId} has no matching booking for order ${orderId}.`,
+      );
+      return res.sendStatus(200);
+    }
+    const result = await confirmCapturedPayment(booking, paymentId);
+    if (result.newlyPaid && booking.status !== "Cancelled") {
+      await sendWhatsAppTemplate(booking, process.env.WHATSAPP_TEMPLATE_PAYMENT_VERIFIED, [
+        booking.bookingNumber,
+        booking.customer.name,
+        booking.theme?.name || "Your theme",
+      ]);
+    }
+    res.sendStatus(200);
   } catch (error) {
     next(error);
   }
 });
 
-router.get("/bookings/:id", async (req, res, next) => {
+router.get("/bookings/:id", requireCustomer, async (req, res, next) => {
   try {
     if (!isValidDocumentId(req.params.id))
       return res.status(404).json({ message: "Booking not found." });
-    const phone = typeof req.query.phone === "string" ? phoneDigits(req.query.phone) : "";
-    const booking = await Booking.findOne({ _id: req.params.id, "customer.phone": phone })
+    const booking = await Booking.findOne({
+      _id: req.params.id,
+      customerId: req.customer._id.toString(),
+    })
       .populate("theme", "name coverImage")
       .lean();
-    if (!booking)
-      return res
-        .status(404)
-        .json({ message: "Booking not found. Check the mobile number used at checkout." });
+    if (!booking) return res.status(404).json({ message: "Booking not found." });
     res.json({
       _id: booking._id,
       customer: { name: booking.customer.name },

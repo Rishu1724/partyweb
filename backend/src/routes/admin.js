@@ -8,6 +8,8 @@ import { Booking, Theme, isValidDocumentId } from "../models/firestoreModels.js"
 import Settings from "../models/Settings.js";
 import User from "../models/User.js";
 import AuditLog from "../models/AuditLog.js";
+import CustomerComplaint from "../models/CustomerComplaint.js";
+import RefreshSession from "../models/RefreshSession.js";
 import Inventory from "../models/Inventory.js";
 import PropAvailability from "../models/PropAvailability.js";
 import PropInventory from "../models/PropInventory.js";
@@ -22,6 +24,7 @@ import {
   releasePackageProps,
 } from "../services/inventory.js";
 import { sendWhatsAppTemplate } from "../services/whatsapp.js";
+import { DEFAULT_SERVICEABLE_POSTAL_CODES } from "../utils/serviceAreas.js";
 
 const router = Router();
 const loginLimiter = rateLimit({
@@ -167,6 +170,190 @@ router.get("/me", requireOwner, async (req, res) => {
 });
 
 router.use(requireOwner);
+
+router.get("/customers", async (req, res, next) => {
+  try {
+    const search =
+      typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : "";
+    const query = { role: "customer" };
+    if (search) {
+      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      query.$or = [
+        { fullName: { $regex: escaped, $options: "i" } },
+        { email: { $regex: escaped, $options: "i" } },
+        { phone: { $regex: escaped, $options: "i" } },
+      ];
+    }
+    const customers = await User.find(query)
+      .select(
+        "fullName email phone mobileVerifiedAt emailVerifiedAt profileCompletedAt active suspendedAt suspensionReason createdAt",
+      )
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
+    const bookings = await Booking.find({
+      customerId: { $in: customers.map((customer) => customer._id.toString()) },
+    })
+      .sort({ createdAt: -1 })
+      .limit(500)
+      .lean();
+    const bookingsByCustomer = new Map();
+    for (const booking of bookings) {
+      const list = bookingsByCustomer.get(booking.customerId) || [];
+      list.push({
+        id: booking._id,
+        bookingNumber: booking.bookingNumber,
+        status: booking.status,
+        paymentStatus: booking.paymentStatus,
+        total: booking.charges?.total || 0,
+        createdAt: booking.createdAt,
+      });
+      bookingsByCustomer.set(booking.customerId, list);
+    }
+    res.json({
+      customers: customers.map((customer) => ({
+        id: customer._id.toString(),
+        fullName: customer.fullName,
+        email: customer.email,
+        phone: customer.phone,
+        mobileVerifiedAt: customer.mobileVerifiedAt,
+        emailVerifiedAt: customer.emailVerifiedAt,
+        profileCompletedAt: customer.profileCompletedAt,
+        active: customer.active,
+        suspendedAt: customer.suspendedAt,
+        suspensionReason: customer.suspensionReason,
+        createdAt: customer.createdAt,
+        bookings: bookingsByCustomer.get(customer._id.toString()) || [],
+      })),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch("/customers/:id/status", async (req, res, next) => {
+  try {
+    if (req.user.role !== "owner")
+      return res.status(403).json({ message: "Only an owner can change customer account status." });
+    if (!mongoose.isValidObjectId(req.params.id))
+      return res.status(404).json({ message: "Customer not found." });
+    const parsed = z
+      .object({
+        suspended: z.boolean(),
+        reason: z.string().trim().max(500).optional().default(""),
+      })
+      .safeParse(req.body);
+    if (!parsed.success || (parsed.data?.suspended && parsed.data.reason.length < 5))
+      return res
+        .status(400)
+        .json({ message: "Provide a clear reason when suspending an account." });
+    const customer = await User.findOne({ _id: req.params.id, role: "customer" });
+    if (!customer) return res.status(404).json({ message: "Customer not found." });
+    customer.suspendedAt = parsed.data.suspended ? new Date() : null;
+    customer.suspensionReason = parsed.data.suspended ? parsed.data.reason : "";
+    await customer.save();
+    if (parsed.data.suspended) {
+      await RefreshSession.updateMany(
+        { userId: customer._id, revokedAt: null },
+        { $set: { revokedAt: new Date() } },
+      );
+    }
+    await AuditLog.create({
+      actor: req.user.sub,
+      action: parsed.data.suspended ? "customer.suspended" : "customer.reinstated",
+      details: { customerId: customer._id.toString(), reason: parsed.data.reason },
+      ip: req.ip,
+    });
+    res.json({
+      customer: {
+        id: customer._id.toString(),
+        suspendedAt: customer.suspendedAt,
+        suspensionReason: customer.suspensionReason,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/complaints", async (_req, res, next) => {
+  try {
+    const complaints = await CustomerComplaint.find().sort({ createdAt: -1 }).limit(200).lean();
+    const customers = await User.find({
+      _id: { $in: [...new Set(complaints.map((item) => item.userId.toString()))] },
+    })
+      .select("fullName email phone")
+      .lean();
+    const customerById = new Map(customers.map((item) => [item._id.toString(), item]));
+    res.json({
+      complaints: complaints.map((item) => {
+        const customer = customerById.get(item.userId.toString());
+        return {
+          id: item._id.toString(),
+          bookingId: item.bookingId,
+          subject: item.subject,
+          message: item.message,
+          status: item.status,
+          adminResponse: item.adminResponse,
+          createdAt: item.createdAt,
+          resolvedAt: item.resolvedAt,
+          customer: customer
+            ? {
+                id: customer._id.toString(),
+                fullName: customer.fullName,
+                email: customer.email,
+                phone: customer.phone,
+              }
+            : null,
+        };
+      }),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch("/complaints/:id", async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id))
+      return res.status(404).json({ message: "Complaint not found." });
+    const parsed = z
+      .object({
+        status: z.enum(["open", "in_review", "resolved"]),
+        adminResponse: z.string().trim().max(3000).optional().default(""),
+      })
+      .safeParse(req.body);
+    if (!parsed.success)
+      return res.status(400).json({ message: "Choose a valid complaint status and response." });
+    const complaint = await CustomerComplaint.findByIdAndUpdate(
+      req.params.id,
+      {
+        $set: {
+          ...parsed.data,
+          resolvedAt: parsed.data.status === "resolved" ? new Date() : null,
+        },
+      },
+      { new: true, runValidators: true },
+    );
+    if (!complaint) return res.status(404).json({ message: "Complaint not found." });
+    await AuditLog.create({
+      actor: req.user.sub,
+      action: "customer.complaint_updated",
+      details: { complaintId: complaint._id.toString(), status: complaint.status },
+      ip: req.ip,
+    });
+    res.json({
+      complaint: {
+        id: complaint._id.toString(),
+        status: complaint.status,
+        adminResponse: complaint.adminResponse,
+        resolvedAt: complaint.resolvedAt,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 
 router.get("/bookings", async (req, res, next) => {
   try {
@@ -450,7 +637,11 @@ router.patch("/bookings/:id/refund", async (req, res, next) => {
 
 router.get("/settings", async (_req, res, next) => {
   try {
-    const settings = await Settings.findOne({ key: "business" }).lean();
+    const settings = await Settings.findOne({ key: "business" })
+      .select(
+        "businessName businessPhone deliveryCharge setupCharge serviceAreas serviceAreaLabel serviceablePostalCodes",
+      )
+      .lean();
     res.json(settings || {});
   } catch (error) {
     next(error);
@@ -463,11 +654,25 @@ router.put("/settings", async (req, res, next) => {
       .object({
         businessName: z.string().trim().min(2).max(100),
         businessPhone: z.string().trim().max(20).optional().default(""),
-        upiId: z.string().trim().max(100).optional().default(""),
         deliveryCharge: z.coerce.number().min(0).max(100000),
         setupCharge: z.coerce.number().min(0).max(100000),
+        serviceAreaLabel: z.string().trim().min(2).max(100).default("Kumaraswamy Layout"),
+        serviceablePostalCodes: z
+          .array(
+            z
+              .string()
+              .trim()
+              .regex(/^\d{6}$/),
+          )
+          .min(1)
+          .max(30)
+          .refine((codes) => new Set(codes).size === codes.length, {
+            message: "PIN codes must be unique.",
+          })
+          .default([...DEFAULT_SERVICEABLE_POSTAL_CODES]),
         serviceAreas: z
           .array(z.string().trim().min(2).max(60))
+          .min(1)
           .max(30)
           .optional()
           .default(["Bengaluru"]),
@@ -490,32 +695,6 @@ router.put("/settings", async (req, res, next) => {
       ip: req.ip,
     });
     res.json(settings);
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.post("/settings/qr", imageUpload.single("qr"), async (req, res, next) => {
-  try {
-    if (!req.file) return res.status(400).json({ message: "Select a QR code image to upload." });
-    const image = await uploadImage(req.file.buffer, "party-pop/payment-qr", {
-      mimeType: req.file.mimetype,
-    });
-    const previousSettings = await Settings.findOne({ key: "business" }).select("upiQrPath");
-    let settings;
-    try {
-      settings = await Settings.findOneAndUpdate(
-        { key: "business" },
-        { $set: { upiQrUrl: image.url, upiQrPath: image.path } },
-        { new: true, upsert: true },
-      );
-    } catch (error) {
-      await deleteImage(image.public_id);
-      throw error;
-    }
-    if (previousSettings?.upiQrPath) await deleteImage(previousSettings.upiQrPath);
-    await AuditLog.create({ actor: req.user.sub, action: "settings.qr_updated", ip: req.ip });
-    res.json({ upiQrUrl: settings.upiQrUrl });
   } catch (error) {
     next(error);
   }
@@ -560,7 +739,6 @@ router.post("/themes", async (req, res, next) => {
         _id: firestoreId,
         themeId: publicThemeId,
         slug,
-        isDemo: false,
       });
       for (const prop of theme.props) {
         await PropInventory.create({

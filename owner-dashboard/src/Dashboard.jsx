@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Check,
   CircleDollarSign,
@@ -6,11 +6,13 @@ import {
   ExternalLink,
   LogOut,
   MapPin,
+  MessageSquare,
   Package,
   Shapes,
   Search,
   Settings,
   ShieldCheck,
+  Users,
   X,
 } from "lucide-react";
 import * as api from "./services/api.js";
@@ -34,6 +36,8 @@ const tabs = [
   ["packages", Package, "Packages"],
   ["themes", Shapes, "Themes"],
   ["inventory", ClipboardList, "Inventory"],
+  ["customers", Users, "Customers"],
+  ["complaints", MessageSquare, "Complaints"],
   ["settings", Settings, "Settings"],
 ];
 const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -315,8 +319,16 @@ function BookingDetails({ id, onClose, refresh }) {
             </div>
             <h3>Payment & deposit</h3>
             <div className="detail-pair">
-              <span>UPI reference</span>
-              <b>{booking.payment?.reference || "Not submitted"}</b>
+              <span>
+                {booking.payment?.provider === "razorpay"
+                  ? "Razorpay payment"
+                  : "Payment reference"}
+              </span>
+              <b>
+                {booking.payment?.razorpayPaymentId ||
+                  booking.payment?.reference ||
+                  "Not submitted"}
+              </b>
             </div>
             <div className="detail-pair">
               <span>Total</span>
@@ -328,6 +340,12 @@ function BookingDetails({ id, onClose, refresh }) {
                 {money(booking.charges.deposit)} · {booking.deposit.status}
               </b>
             </div>
+            {booking.payment?.refundRequired && (
+              <p className="error">
+                Payment was captured after this booking was cancelled. Contact the customer to
+                arrange a refund.
+              </p>
+            )}
             {booking.payment?.submittedAt && (
               <button className="proof-link" onClick={openPaymentProof} disabled={proofBusy}>
                 {proofBusy ? "Opening…" : "View private payment screenshot"}{" "}
@@ -446,11 +464,11 @@ function SettingsPanel() {
         setForm({
           businessName: settings.businessName || "",
           businessPhone: settings.businessPhone || "",
-          upiId: settings.upiId || "",
-          upiQrUrl: settings.upiQrUrl || "",
           deliveryCharge: settings.deliveryCharge ?? 100,
           setupCharge: settings.setupCharge ?? 500,
           serviceAreas: (settings.serviceAreas || ["Bengaluru"]).join(", "),
+          serviceAreaLabel: settings.serviceAreaLabel || "Kumaraswamy Layout",
+          serviceablePostalCodes: (settings.serviceablePostalCodes || ["560078"]).join(", "),
         }),
       )
       .catch(() => setError("Could not load settings."));
@@ -472,30 +490,21 @@ function SettingsPanel() {
           .split(",")
           .map((area) => area.trim())
           .filter(Boolean),
+        serviceablePostalCodes: form.serviceablePostalCodes
+          .split(",")
+          .map((postalCode) => postalCode.trim())
+          .filter(Boolean),
       });
-      setForm({ ...saved, serviceAreas: (saved.serviceAreas || []).join(", ") });
+      setForm({
+        ...saved,
+        serviceAreas: (saved.serviceAreas || []).join(", "),
+        serviceablePostalCodes: (saved.serviceablePostalCodes || []).join(", "),
+      });
       setNotice("Business settings saved.");
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Settings could not be saved.");
     } finally {
       setBusy(false);
-    }
-  }
-  async function upload(event) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const { upiQrUrl } = await api.uploadQr(file);
-      setForm((current) => ({ ...current, upiQrUrl }));
-      setNotice("UPI QR code uploaded.");
-    } catch (requestError) {
-      setError(requestError.response?.data?.message || "QR code upload failed.");
-    } finally {
-      setBusy(false);
-      event.target.value = "";
     }
   }
   if (!form) return <div className="panel-loading">Loading settings…</div>;
@@ -531,14 +540,6 @@ function SettingsPanel() {
           </label>
           <p className="help-text">Use country code without + or spaces for wa.me links.</p>
           <label>
-            UPI ID
-            <input
-              value={form.upiId}
-              onChange={(e) => update("upiId", e.target.value)}
-              placeholder="yourname@upi"
-            />
-          </label>
-          <label>
             Delivery charge (₹)
             <input
               type="number"
@@ -557,10 +558,31 @@ function SettingsPanel() {
             />
           </label>
           <label>
-            Service areas (comma separated)
+            Delivery cities (comma separated)
             <input
               value={form.serviceAreas}
               onChange={(e) => update("serviceAreas", e.target.value)}
+            />
+          </label>
+          <p className="help-text">
+            City names must match the city entered in the checkout address.
+          </p>
+          <label>
+            Delivery area name
+            <input
+              required
+              value={form.serviceAreaLabel}
+              onChange={(e) => update("serviceAreaLabel", e.target.value)}
+              placeholder="Kumaraswamy Layout"
+            />
+          </label>
+          <label>
+            Allowed PIN codes (comma separated)
+            <input
+              required
+              value={form.serviceablePostalCodes}
+              onChange={(e) => update("serviceablePostalCodes", e.target.value)}
+              placeholder="560078"
             />
           </label>
           <button className="primary-button" disabled={busy}>
@@ -568,32 +590,14 @@ function SettingsPanel() {
           </button>
         </form>
         <section className="settings-card qr-card">
-          <h2>UPI payment QR</h2>
+          <h2>Online payments</h2>
           <p>
-            Customers use this QR at checkout. Payments are always verified by you against your
-            account.
+            Customer payments use Razorpay Checkout. Configure test or live Razorpay keys and the
+            payment webhook in the backend environment.
           </p>
-          {form.upiQrUrl ? (
-            <img className="qr-preview" src={form.upiQrUrl} alt="Current business UPI QR" />
-          ) : (
-            <div className="qr-empty">
-              <CircleDollarSign size={28} />
-              <span>No QR code uploaded yet</span>
-            </div>
-          )}
-          <label className="file-button">
-            Upload or replace QR
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              onChange={upload}
-              disabled={busy}
-            />
-          </label>
-          <p className="help-text">JPG, PNG or WEBP · maximum 5 MB</p>
           <div className="secure-callout">
-            <ShieldCheck size={17} /> API credentials stay server-side; this dashboard never
-            receives payment-provider secrets.
+            <ShieldCheck size={17} /> Razorpay secrets stay server-side; they are never shown in
+            this dashboard or sent to customer browsers.
           </div>
         </section>
       </div>
@@ -715,6 +719,274 @@ function PackagesPanel() {
   );
 }
 
+function CustomersPanel() {
+  const [customers, setCustomers] = useState([]);
+  const [search, setSearch] = useState("");
+  const [reasons, setReasons] = useState({});
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async (searchTerm) => {
+    try {
+      const response = await api.getCustomers(searchTerm ? { search: searchTerm } : {});
+      setCustomers(response.customers);
+      setError("");
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Customer records could not be loaded.");
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => load(search), 250);
+    return () => window.clearTimeout(timer);
+  }, [load, search]);
+
+  async function toggleSuspension(customer) {
+    const suspended = !customer.suspendedAt;
+    const reason = reasons[customer.id] || "";
+    if (suspended && reason.trim().length < 5) {
+      setError("Enter a clear suspension reason of at least five characters.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await api.updateCustomerStatus(customer.id, { suspended, reason });
+      await load();
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Customer status could not be updated.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="customer-admin-panel">
+      <div className="page-title">
+        <div>
+          <span className="eyebrow">CUSTOMER ACCOUNTS</span>
+          <h1>Customers</h1>
+          <p>Search verification status, account standing and booking history.</p>
+        </div>
+      </div>
+      {error && <div className="error">{error}</div>}
+      <label className="admin-search">
+        <Search size={17} />
+        <input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search name, mobile or email"
+        />
+      </label>
+      <div className="customer-admin-list">
+        {customers.map((customer) => (
+          <article className="customer-admin-card" key={customer.id}>
+            <header>
+              <div>
+                <strong>{customer.fullName || "Customer"}</strong>
+                <small>
+                  {customer.phone} · {customer.email}
+                </small>
+              </div>
+              <span className={customer.suspendedAt ? "tag tag-amber" : "tag tag-green"}>
+                {customer.suspendedAt
+                  ? "Suspended"
+                  : customer.active
+                    ? "Active"
+                    : "Pending verification"}
+              </span>
+            </header>
+            <div className="customer-admin-status">
+              <span>Mobile: {customer.mobileVerifiedAt ? "Verified" : "Not verified"}</span>
+              <span>Email: {customer.emailVerifiedAt ? "Verified" : "Not verified"}</span>
+              <span>Profile: {customer.profileCompletedAt ? "Complete" : "Incomplete"}</span>
+            </div>
+            {customer.suspensionReason && (
+              <p className="suspension-reason">Reason: {customer.suspensionReason}</p>
+            )}
+            <div className="customer-admin-bookings">
+              <strong>Bookings ({customer.bookings.length})</strong>
+              {customer.bookings.map((booking) => (
+                <span key={booking.id}>
+                  {booking.bookingNumber} · {booking.status} · {booking.paymentStatus} ·{" "}
+                  {money(booking.total)}
+                </span>
+              ))}
+              {!customer.bookings.length && <span>No booking history.</span>}
+            </div>
+            <footer>
+              {customer.suspendedAt ? (
+                <button
+                  className="secondary-button"
+                  disabled={busy}
+                  onClick={() => toggleSuspension(customer)}
+                >
+                  Reinstate account
+                </button>
+              ) : (
+                <>
+                  <input
+                    aria-label={`Suspension reason for ${customer.fullName}`}
+                    value={reasons[customer.id] || ""}
+                    onChange={(event) =>
+                      setReasons({ ...reasons, [customer.id]: event.target.value })
+                    }
+                    placeholder="Reason required to suspend"
+                    maxLength={500}
+                  />
+                  <button
+                    className="secondary-button"
+                    disabled={busy}
+                    onClick={() => toggleSuspension(customer)}
+                  >
+                    Suspend account
+                  </button>
+                </>
+              )}
+            </footer>
+          </article>
+        ))}
+        {!customers.length && (
+          <div className="empty-table">No customer accounts match this search.</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ComplaintsPanel() {
+  const [complaints, setComplaints] = useState([]);
+  const [drafts, setDrafts] = useState({});
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const response = await api.getComplaints();
+      setComplaints(response.complaints);
+      setDrafts((current) => {
+        const next = { ...current };
+        response.complaints.forEach((item) => {
+          next[item.id] ||= { status: item.status, adminResponse: item.adminResponse || "" };
+        });
+        return next;
+      });
+      setError("");
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Customer complaints could not be loaded.");
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getComplaints()
+      .then((response) => {
+        if (!active) return;
+        setComplaints(response.complaints);
+        setDrafts((current) => {
+          const next = { ...current };
+          response.complaints.forEach((item) => {
+            next[item.id] ||= { status: item.status, adminResponse: item.adminResponse || "" };
+          });
+          return next;
+        });
+      })
+      .catch((requestError) => {
+        if (active)
+          setError(
+            requestError.response?.data?.message || "Customer complaints could not be loaded.",
+          );
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function save(item) {
+    setBusy(true);
+    setError("");
+    try {
+      await api.updateComplaint(item.id, drafts[item.id]);
+      await load();
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Complaint updates could not be saved.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="customer-admin-panel">
+      <div className="page-title">
+        <div>
+          <span className="eyebrow">CUSTOMER SUPPORT</span>
+          <h1>Complaints</h1>
+          <p>Review and respond to customer messages.</p>
+        </div>
+      </div>
+      {error && <div className="error">{error}</div>}
+      <div className="complaint-admin-list">
+        {complaints.map((item) => {
+          const draft = drafts[item.id] || {
+            status: item.status,
+            adminResponse: item.adminResponse || "",
+          };
+          return (
+            <article className="complaint-admin-card" key={item.id}>
+              <header>
+                <div>
+                  <strong>{item.subject}</strong>
+                  <small>
+                    {item.customer?.fullName || "Former customer"} ·{" "}
+                    {item.customer?.phone || "No phone"} · {item.customer?.email || "No email"}
+                  </small>
+                </div>
+                <span className="tag tag-neutral">{item.status.replace("_", " ")}</span>
+              </header>
+              <p>{item.message}</p>
+              {item.bookingId && <small>Booking: {item.bookingId}</small>}
+              <div className="complaint-admin-controls">
+                <label>
+                  Status
+                  <select
+                    value={draft.status}
+                    onChange={(event) =>
+                      setDrafts({ ...drafts, [item.id]: { ...draft, status: event.target.value } })
+                    }
+                  >
+                    <option value="open">Open</option>
+                    <option value="in_review">In review</option>
+                    <option value="resolved">Resolved</option>
+                  </select>
+                </label>
+                <label>
+                  Response
+                  <textarea
+                    rows={3}
+                    maxLength={3000}
+                    value={draft.adminResponse}
+                    onChange={(event) =>
+                      setDrafts({
+                        ...drafts,
+                        [item.id]: { ...draft, adminResponse: event.target.value },
+                      })
+                    }
+                  />
+                </label>
+                <button className="secondary-button" disabled={busy} onClick={() => save(item)}>
+                  Save update
+                </button>
+              </div>
+            </article>
+          );
+        })}
+        {!complaints.length && <div className="empty-table">There are no customer complaints.</div>}
+      </div>
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(true);
@@ -780,7 +1052,7 @@ export default function Dashboard() {
     );
 
   const pending = bookings.filter(
-    (booking) => booking.paymentStatus === "Pending Verification",
+    (booking) => booking.paymentStatus !== "Paid" && booking.status !== "Cancelled",
   ).length;
   return (
     <div className="dashboard-shell">
@@ -831,6 +1103,10 @@ export default function Dashboard() {
         </header>
         {section === "settings" ? (
           <SettingsPanel />
+        ) : section === "customers" ? (
+          <CustomersPanel />
+        ) : section === "complaints" ? (
+          <ComplaintsPanel />
         ) : section === "packages" ? (
           <PackagesPanel />
         ) : section === "themes" ? (
@@ -845,7 +1121,7 @@ export default function Dashboard() {
                 <h1>{section === "payments" ? "Payment verification" : "Bookings"}</h1>
                 <p>
                   {section === "payments"
-                    ? "Check each transfer in your UPI account before marking it paid."
+                    ? "Monitor Razorpay payments and any older transfers awaiting review."
                     : "A clear view of every celebration in the making."}
                 </p>
               </div>
@@ -857,14 +1133,16 @@ export default function Dashboard() {
             {error && <div className="error">{error}</div>}
             <div className="stats-row">
               <div className="stat-card">
-                <span>PAYMENT TO VERIFY</span>
+                <span>PAYMENTS NOT CONFIRMED</span>
                 <strong>
                   {
-                    bookings.filter((booking) => booking.paymentStatus === "Pending Verification")
-                      .length
+                    bookings.filter(
+                      (booking) =>
+                        booking.paymentStatus !== "Paid" && booking.status !== "Cancelled",
+                    ).length
                   }
                 </strong>
-                <small>submitted UPI payments</small>
+                <small>Razorpay checkouts and older transfers</small>
               </div>
               <div className="stat-card">
                 <span>CONFIRMED</span>
@@ -926,7 +1204,10 @@ export default function Dashboard() {
             <BookingTable
               bookings={
                 section === "payments"
-                  ? bookings.filter((booking) => booking.paymentStatus === "Pending Verification")
+                  ? bookings.filter(
+                      (booking) =>
+                        booking.paymentStatus !== "Paid" && booking.status !== "Cancelled",
+                    )
                   : bookings
               }
               onSelect={setSelected}

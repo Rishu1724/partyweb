@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, Route, Routes, useParams } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { ArrowDown, ArrowRight, Check, ChevronDown, Menu, X } from "lucide-react";
 import { getPublicSettings, getTheme, getThemeAvailability, getThemes } from "./services/api.js";
 import ThemeCard from "./components/ThemeCard.jsx";
@@ -7,6 +7,19 @@ import WhatsAppButton from "./components/WhatsAppButton.jsx";
 import SeasonalEffects from "./components/SeasonalEffects.jsx";
 import CheckoutPage from "./pages/CheckoutPage.jsx";
 import BookingPage from "./pages/BookingPage.jsx";
+import {
+  CompleteProfilePage,
+  ForgotPasswordPage,
+  LoginPage,
+  RegisterPage,
+  ResetPasswordPage,
+  VerifyEmailPage,
+  VerifyMobilePage,
+} from "./pages/CustomerAuthPages.jsx";
+import CustomerAccountPage from "./pages/CustomerAccountPage.jsx";
+import PolicyPage from "./pages/PolicyPage.jsx";
+import { CustomerAuthProvider } from "./context/CustomerAuthContext.jsx";
+import { useCustomerAuth } from "./context/customerAuthContext.js";
 
 const heroImage =
   "https://images.unsplash.com/photo-1530103862676-de8c9de42e18?auto=format&fit=crop&w=2000&q=85";
@@ -23,6 +36,7 @@ function useSettings() {
 
 function Header() {
   const [open, setOpen] = useState(false);
+  const { customer } = useCustomerAuth();
   return (
     <header className="site-header">
       <Link to="/" className="brand">
@@ -50,12 +64,45 @@ function Header() {
         <a href="/#faq" onClick={() => setOpen(false)}>
           FAQs
         </a>
+        <Link to={customer ? "/account" : "/login"} onClick={() => setOpen(false)}>
+          {customer ? "My account" : "Sign in"}
+        </Link>
         <Link to="/themes" className="button button-dark nav-cta" onClick={() => setOpen(false)}>
           Find your party <ArrowRight size={16} />
         </Link>
       </nav>
     </header>
   );
+}
+
+function CustomerRoute({ children, requireProfile = false, requireEmail = false }) {
+  const { customer, loading, authError, refreshCustomer } = useCustomerAuth();
+  const location = useLocation();
+  if (loading) return <main className="loading-state">Checking your account…</main>;
+  if (authError)
+    return (
+      <main className="customer-auth-page">
+        <div className="customer-auth-card">
+          <div className="auth-message auth-error" role="alert">
+            {authError}
+          </div>
+          <button
+            className="button button-dark button-wide"
+            onClick={() => refreshCustomer().catch(() => {})}
+          >
+            Retry account check
+          </button>
+        </div>
+      </main>
+    );
+  if (!customer) {
+    const next = encodeURIComponent(`${location.pathname}${location.search}`);
+    return <Navigate to={`/login?next=${next}`} replace />;
+  }
+  if (requireProfile && !customer.profileCompleted)
+    return <Navigate to="/complete-profile" replace />;
+  if (requireEmail && !customer.emailVerified) return <Navigate to="/verify-email" replace />;
+  return children;
 }
 
 function HomePage() {
@@ -97,14 +144,7 @@ function HomePage() {
           </div>
         </div>
         <div className="hero-visual">
-          <img
-            src={heroImage}
-            alt="Warmly decorated celebration table with flowers and candles"
-            onError={(event) => {
-              event.currentTarget.onerror = null;
-              event.currentTarget.src = "/demo-themes/midnight-masquerade.jpg";
-            }}
-          />
+          <img src={heroImage} alt="Warmly decorated celebration table with flowers and candles" />
           <div className="hero-note">
             <span className="note-icon">✳</span>
             <span>
@@ -221,7 +261,7 @@ function HomePage() {
             ],
             [
               "How do I pay?",
-              "We currently accept UPI. Scan the QR at checkout, submit your payment reference and proof, and we'll verify it against our account before confirming.",
+              "Pay securely through Razorpay at checkout. Your booking is confirmed after Razorpay reports a captured payment.",
             ],
             [
               "Do you deliver and set up?",
@@ -414,12 +454,6 @@ function ThemePage() {
             {theme.category} · UP TO {theme.guestCapacity} GUESTS
           </div>
           <h1>{theme.name}</h1>
-          {theme.isDemo && (
-            <p className="theme-demo-notice">
-              Demo preview only. Sample photos, prices, and inventory are not real offers and this
-              theme cannot be booked.
-            </p>
-          )}
           {theme.availabilityStatus === "unavailable" && (
             <p className="availability-bad">This theme is temporarily unavailable for booking.</p>
           )}
@@ -538,24 +572,19 @@ function ThemePage() {
           <Link
             to={`/checkout?theme=${theme._id}&package=${selectedPackageId}`}
             className={
-              theme.isDemo || theme.availabilityStatus === "unavailable"
+              theme.availabilityStatus === "unavailable"
                 ? "button button-dark button-wide button-disabled"
                 : "button button-dark button-wide"
             }
-            aria-disabled={theme.isDemo || theme.availabilityStatus === "unavailable"}
+            aria-disabled={theme.availabilityStatus === "unavailable"}
             onClick={(event) => {
-              if (theme.isDemo || theme.availabilityStatus === "unavailable")
-                event.preventDefault();
+              if (theme.availabilityStatus === "unavailable") event.preventDefault();
             }}
           >
-            {theme.isDemo
-              ? "Demo preview only"
-              : theme.availabilityStatus === "unavailable"
-                ? "Currently unavailable"
-                : "Book this theme"}{" "}
-            {!theme.isDemo && theme.availabilityStatus !== "unavailable" && (
-              <ArrowRight size={17} />
-            )}
+            {theme.availabilityStatus === "unavailable"
+              ? "Currently unavailable"
+              : "Book this theme"}{" "}
+            {theme.availabilityStatus !== "unavailable" && <ArrowRight size={17} />}
           </Link>
         </div>
       </div>
@@ -574,7 +603,7 @@ function NotFound() {
   );
 }
 
-export default function App() {
+function AppContent() {
   const settings = useSettings();
   return (
     <>
@@ -584,8 +613,39 @@ export default function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/themes" element={<ThemesPage />} />
         <Route path="/themes/:id" element={<ThemePage />} />
-        <Route path="/checkout" element={<CheckoutPage />} />
-        <Route path="/booking/:id" element={<BookingPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/verify-mobile" element={<VerifyMobilePage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/complete-profile" element={<CompleteProfilePage />} />
+        <Route path="/terms" element={<PolicyPage />} />
+        <Route path="/privacy" element={<PolicyPage />} />
+        <Route
+          path="/account"
+          element={
+            <CustomerRoute>
+              <CustomerAccountPage />
+            </CustomerRoute>
+          }
+        />
+        <Route
+          path="/checkout"
+          element={
+            <CustomerRoute requireProfile requireEmail>
+              <CheckoutPage />
+            </CustomerRoute>
+          }
+        />
+        <Route
+          path="/booking/:id"
+          element={
+            <CustomerRoute>
+              <BookingPage />
+            </CustomerRoute>
+          }
+        />
         <Route path="*" element={<NotFound />} />
       </Routes>
       <footer className="site-footer">
@@ -609,5 +669,13 @@ export default function App() {
       </footer>
       <WhatsAppButton phone={settings.businessPhone} />
     </>
+  );
+}
+
+export default function App() {
+  return (
+    <CustomerAuthProvider>
+      <AppContent />
+    </CustomerAuthProvider>
   );
 }

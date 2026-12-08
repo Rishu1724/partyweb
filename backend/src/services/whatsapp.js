@@ -9,6 +9,13 @@ export async function sendWhatsAppTemplate(booking, templateName, values) {
   if (!booking.whatsappOptIn) return;
   const config = configuredTemplate(templateName);
   if (!config) return;
+  const recipientDigits = String(
+    booking.customer.whatsAppNumber || booking.customer.phone || "",
+  ).replace(/\D/g, "");
+  const recipient =
+    recipientDigits.length === 12 && recipientDigits.startsWith("91")
+      ? recipientDigits
+      : `91${recipientDigits.slice(-10)}`;
   const version = process.env.WHATSAPP_API_VERSION || "v21.0";
   try {
     const response = await fetch(
@@ -22,7 +29,7 @@ export async function sendWhatsAppTemplate(booking, templateName, values) {
         body: JSON.stringify({
           messaging_product: "whatsapp",
           recipient_type: "individual",
-          to: `91${booking.customer.phone}`,
+          to: recipient,
           type: "template",
           template: {
             name: config.name,

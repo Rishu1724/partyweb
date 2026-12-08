@@ -241,9 +241,8 @@ export default function ThemeManagement() {
           <span className="eyebrow">CUSTOMER CATALOGUE</span>
           <h1>Theme management</h1>
           <p>
-            Demo entries are previews only. Add your actual rental details and original product
-            photos; drafts stay hidden until a Cloudinary cover image is uploaded and the listing is
-            published.
+            Add your rental details and product photos. Drafts stay hidden until a Cloudinary cover
+            image is uploaded and the listing is published.
           </p>
         </div>
         <button className="primary-button new-theme-button" onClick={() => chooseTheme("new")}>

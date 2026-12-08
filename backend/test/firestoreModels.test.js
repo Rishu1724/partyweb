@@ -5,7 +5,39 @@ import {
   normalizeFirestoreDocument,
   serializeFirestoreDocument,
 } from "../src/models/firestoreModels.js";
-import { demoThemes } from "../src/data/demoThemes.js";
+
+const themeFixture = {
+  themeId: "CUS-01234567",
+  name: "Test Celebration",
+  slug: "test-celebration",
+  category: "Celebration",
+  tagline: "A test theme",
+  description: "A test theme description for Firestore model validation.",
+  fullDescription: "",
+  colorPalette: [],
+  guestCapacity: 8,
+  minGuests: 1,
+  rentalDurationHours: 24,
+  coverImage: "https://res.cloudinary.com/party-pop-test/image/upload/theme.jpg",
+  gallery: [],
+  props: [{ key: "backdrop", name: "Backdrop", quantity: 1, unit: "pieces" }],
+  packages: [
+    {
+      name: "Standard",
+      rentalPrice: 1000,
+      securityDeposit: 300,
+      inventory: 1,
+      includedItems: ["Backdrop"],
+      includedPropKeys: ["backdrop"],
+      durationDays: 1,
+      setupAvailable: false,
+    },
+  ],
+  addOns: [],
+  availabilityStatus: "available",
+  active: true,
+  featured: false,
+};
 
 test("Firestore document serialization converts timestamps and adds string document IDs", () => {
   const timestamp = { toDate: () => new Date("2026-01-02T03:04:05.000Z") };
@@ -24,8 +56,8 @@ test("theme normalization validates documents and assigns 24-hex IDs to embedded
   const theme = normalizeFirestoreDocument(
     "themes",
     {
-      ...demoThemes[0],
-      coverImage: "https://res.cloudinary.com/demo/image/upload/theme.jpg",
+      ...themeFixture,
+      coverImage: "https://res.cloudinary.com/party-pop-test/image/upload/theme.jpg",
     },
     "0123456789abcdef01234567",
   );
@@ -34,25 +66,25 @@ test("theme normalization validates documents and assigns 24-hex IDs to embedded
   assert.ok(theme.packages.every((item) => isValidDocumentId(item._id)));
   assert.ok(theme.props.every((item) => isValidDocumentId(item._id)));
   assert.throws(
-    () => normalizeFirestoreDocument("themes", { ...demoThemes[0], guestCapacity: 0 }, theme._id),
+    () => normalizeFirestoreDocument("themes", { ...themeFixture, guestCapacity: 0 }, theme._id),
     /guestCapacity/,
   );
   assert.throws(
     () =>
       normalizeFirestoreDocument(
         "themes",
-        { ...demoThemes[0], coverImage: "https://example.com/theme.jpg" },
+        { ...themeFixture, coverImage: "https://example.com/theme.jpg" },
         theme._id,
       ),
     /coverImage/,
   );
-  assert.throws(() => normalizeFirestoreDocument("themes", demoThemes[0], "THM001"), /24-hex/);
+  assert.throws(() => normalizeFirestoreDocument("themes", themeFixture, "THM001"), /24-hex/);
 });
 
 test("unpublished themes can be saved as drafts without exposing placeholder photos", () => {
   const draft = normalizeFirestoreDocument(
     "themes",
-    { ...demoThemes[0], coverImage: "", active: false },
+    { ...themeFixture, coverImage: "", active: false },
     "0123456789abcdef01234567",
   );
   assert.equal(draft.coverImage, "");

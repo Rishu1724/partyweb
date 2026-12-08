@@ -1392,3 +1392,147 @@ body {
     width: 14px;
   }
 }
+
+.customer-admin-panel,
+.complaint-admin-panel {
+  padding-bottom: 36px;
+}
+
+.admin-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 520px;
+  margin: 20px 0;
+  padding: 0 13px;
+  border: 1px solid #dedbd4;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.admin-search input {
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  outline: 0;
+  font: inherit;
+}
+
+.customer-admin-list,
+.complaint-admin-list {
+  display: grid;
+  gap: 14px;
+}
+
+.customer-admin-card,
+.complaint-admin-card {
+  display: grid;
+  gap: 15px;
+  padding: 18px;
+  border: 1px solid #e7e2d9;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.customer-admin-card header,
+.complaint-admin-card header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.customer-admin-card header > div,
+.complaint-admin-card header > div {
+  display: grid;
+  gap: 5px;
+}
+
+.customer-admin-card header small,
+.complaint-admin-card header small {
+  color: #77736b;
+  overflow-wrap: anywhere;
+}
+
+.customer-admin-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px 18px;
+  color: #55524c;
+  font-size: 12px;
+}
+
+.customer-admin-bookings {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f7f5f0;
+  font-size: 12px;
+}
+
+.suspension-reason {
+  margin: 0;
+  color: #8b2727;
+  font-size: 13px;
+}
+
+.customer-admin-card footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.customer-admin-card footer input,
+.complaint-admin-controls select,
+.complaint-admin-controls textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid #dedbd4;
+  border-radius: 7px;
+  background: #fff;
+  font: inherit;
+}
+
+.complaint-admin-card > p {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.complaint-admin-controls {
+  display: grid;
+  gap: 11px;
+}
+
+.complaint-admin-controls label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.complaint-admin-controls textarea {
+  resize: vertical;
+}
+
+@media (max-width: 650px) {
+  .customer-admin-card,
+  .complaint-admin-card {
+    padding: 14px;
+  }
+
+  .customer-admin-card header,
+  .complaint-admin-card header {
+    flex-direction: column;
+  }
+
+  .customer-admin-card footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .customer-admin-card footer .secondary-button {
+    min-height: 42px;
+  }
+}

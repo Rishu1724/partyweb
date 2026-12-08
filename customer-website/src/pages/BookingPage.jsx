@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { CheckCircle2, Clock3, MessageCircle } from "lucide-react";
 import { getBooking, getPublicSettings } from "../services/api.js";
 
@@ -21,34 +21,21 @@ const stages = [
 
 export default function BookingPage() {
   const { id } = useParams();
-  const [params] = useSearchParams();
-  const [phone, setPhone] = useState(params.get("phone") || "");
   const [booking, setBooking] = useState(null);
   const [settings, setSettings] = useState({});
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
     getPublicSettings()
       .then(setSettings)
       .catch(() => {});
-  }, []);
-
-  async function lookup(event) {
-    event.preventDefault();
-    setLoading(true);
-    setError("");
-    try {
-      setBooking(await getBooking(id, phone));
-    } catch (requestError) {
-      setBooking(null);
-      setError(
-        requestError.response?.data?.message ||
-          "Booking not found. Check the mobile number used at checkout.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
+    getBooking(id)
+      .then(setBooking)
+      .catch((requestError) => {
+        setError(requestError.response?.data?.message || "This booking could not be loaded.");
+      })
+      .finally(() => setLoading(false));
+  }, [id]);
 
   const currentStage = booking ? stages.indexOf(booking.status) : -1;
   return (
@@ -57,22 +44,8 @@ export default function BookingPage() {
       <h1>
         Booking <em>tracker.</em>
       </h1>
-      <p>Enter the mobile number used at checkout to view your booking updates.</p>
-      <form className="lookup-form" onSubmit={lookup}>
-        <label>
-          Mobile number
-          <input
-            required
-            type="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="10-digit number"
-          />
-        </label>
-        <button className="button button-dark" disabled={loading}>
-          {loading ? "Looking up…" : "View booking"}
-        </button>
-      </form>
+      <p>View the latest status and payment details for this booking.</p>
+      {loading && <div className="loading-state">Loading your booking…</div>}
       {error && <div className="error-banner">{error}</div>}
       {booking && (
         <div className="booking-card">

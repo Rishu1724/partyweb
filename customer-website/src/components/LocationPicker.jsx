@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import { Crosshair, MapPin } from "lucide-react";
@@ -26,8 +26,120 @@ function PinSelector({ position, onChange }) {
   ) : null;
 }
 
-export default function LocationPicker({ address, onAddressChange, location, onLocationChange }) {
+let googleMapsLoader;
+
+function loadGoogleMaps() {
+  if (window.google?.maps) return Promise.resolve(window.google.maps);
+  if (googleMapsLoader) return googleMapsLoader;
+  const key = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
+  if (!key) return Promise.reject(new Error("Google Maps key is not configured."));
+  googleMapsLoader = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly`;
+    script.async = true;
+    script.onload = () => {
+      if (window.google?.maps) resolve(window.google.maps);
+      else reject(new Error("Google Maps could not be initialized."));
+    };
+    script.onerror = () => reject(new Error("Google Maps could not be loaded."));
+    document.head.appendChild(script);
+  });
+  return googleMapsLoader;
+}
+
+function GoogleMapPicker({ location, onChange, onError }) {
+  const elementRef = useRef(null);
+  const mapRef = useRef(null);
+  const markerRef = useRef(null);
+  const onChangeRef = useRef(onChange);
+  const onErrorRef = useRef(onError);
+  const locationRef = useRef(location);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    onChangeRef.current = onChange;
+    onErrorRef.current = onError;
+    locationRef.current = location;
+  }, [location, onChange, onError]);
+
+  useEffect(() => {
+    let active = true;
+    let clickListener;
+    loadGoogleMaps()
+      .then((maps) => {
+        if (!active || !elementRef.current) return;
+        const selectedLocation = locationRef.current;
+        const center = selectedLocation
+          ? { lat: selectedLocation.latitude, lng: selectedLocation.longitude }
+          : { lat: 12.9716, lng: 77.5946 };
+        const map = new maps.Map(elementRef.current, {
+          center,
+          zoom: selectedLocation ? 16 : 11,
+          mapTypeControl: false,
+          streetViewControl: false,
+          fullscreenControl: true,
+        });
+        const marker = selectedLocation
+          ? new maps.Marker({ map, position: center, draggable: true })
+          : new maps.Marker({ map, draggable: true });
+        mapRef.current = map;
+        markerRef.current = marker;
+        marker.addListener("dragend", (event) => {
+          onChangeRef.current({ latitude: event.latLng.lat(), longitude: event.latLng.lng() });
+        });
+        clickListener = map.addListener("click", (event) => {
+          const point = { lat: event.latLng.lat(), lng: event.latLng.lng() };
+          marker.setPosition(point);
+          onChangeRef.current({ latitude: point.lat, longitude: point.lng });
+        });
+      })
+      .catch((error) => {
+        if (!active) return;
+        setFailed(true);
+        onErrorRef.current(error.message);
+      });
+    return () => {
+      active = false;
+      clickListener?.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!location || !mapRef.current || !markerRef.current) return;
+    const point = { lat: location.latitude, lng: location.longitude };
+    markerRef.current.setPosition(point);
+    mapRef.current.panTo(point);
+    mapRef.current.setZoom(Math.max(mapRef.current.getZoom(), 15));
+  }, [location]);
+
+  if (failed)
+    return (
+      <MapContainer
+        center={location ? [location.latitude, location.longitude] : [12.9716, 77.5946]}
+        zoom={location ? 16 : 11}
+        scrollWheelZoom={false}
+        className="location-map"
+      >
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
+        <PinSelector position={location} onChange={onChange} />
+      </MapContainer>
+    );
+  return <div className="location-map google-location-map" ref={elementRef} />;
+}
+
+export default function LocationPicker({
+  address,
+  onAddressChange,
+  location,
+  onLocationChange,
+  serviceAreaLabel = "Kumaraswamy Layout",
+  serviceablePostalCodes = ["560078"],
+}) {
   const [message, setMessage] = useState("");
+  const hasGoogleMapsKey = Boolean(import.meta.env.VITE_GOOGLE_MAPS_API_KEY);
 
   function useCurrentLocation() {
     setMessage("");
@@ -113,6 +225,8 @@ export default function LocationPicker({ address, onAddressChange, location, onL
           required
           name="postalCode"
           inputMode="numeric"
+          maxLength={6}
+          autoComplete="postal-code"
           placeholder="PIN code"
           value={address.postalCode}
           onChange={onAddressChange}
@@ -130,22 +244,30 @@ export default function LocationPicker({ address, onAddressChange, location, onL
           onChange={onAddressChange}
         />
       </div>
+      <p className="privacy-note">
+        Delivery is currently available only in {serviceAreaLabel} (PIN code
+        {serviceablePostalCodes.length === 1 ? "" : "s"} {serviceablePostalCodes.join(", ")}).
+      </p>
       <div className="map-label">
         <MapPin size={16} />{" "}
         {location ? "Tap the map to move the delivery pin" : "Choose the delivery pin on the map"}
       </div>
-      <MapContainer
-        center={location ? [location.latitude, location.longitude] : [12.9716, 77.5946]}
-        zoom={location ? 16 : 11}
-        scrollWheelZoom={false}
-        className="location-map"
-      >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
-        <PinSelector position={location} onChange={onLocationChange} />
-      </MapContainer>
+      {hasGoogleMapsKey ? (
+        <GoogleMapPicker location={location} onChange={onLocationChange} onError={setMessage} />
+      ) : (
+        <MapContainer
+          center={location ? [location.latitude, location.longitude] : [12.9716, 77.5946]}
+          zoom={location ? 16 : 11}
+          scrollWheelZoom={false}
+          className="location-map"
+        >
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          />
+          <PinSelector position={location} onChange={onLocationChange} />
+        </MapContainer>
+      )}
       {location && (
         <p className="coordinates">
           Pin selected: {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}
@@ -158,7 +280,8 @@ export default function LocationPicker({ address, onAddressChange, location, onL
       )}
       <p className="privacy-note">
         Precise location is requested only when you tap the button. Nothing is tracked in the
-        background. Map data © OpenStreetMap contributors.
+        background.{" "}
+        {hasGoogleMapsKey ? "Map data © Google." : "Map data © OpenStreetMap contributors."}
       </p>
     </section>
   );

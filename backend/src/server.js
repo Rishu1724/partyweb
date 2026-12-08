@@ -10,9 +10,13 @@ import { connectDatabase } from "./config/database.js";
 import { requireSameOrigin } from "./middleware/auth.js";
 import publicRoutes from "./routes/public.js";
 import adminRoutes from "./routes/admin.js";
+import customerAuthRoutes from "./routes/customerAuth.js";
+import customerRoutes from "./routes/customer.js";
 import User from "./models/User.js";
 import Settings from "./models/Settings.js";
 import { getFirebaseAdminApp } from "./config/firebaseAdmin.js";
+import { DEFAULT_SERVICEABLE_POSTAL_CODES } from "./utils/serviceAreas.js";
+import { isAllowedOrigin } from "./utils/origins.js";
 
 dotenv.config({ path: fileURLToPath(new URL("../../.env", import.meta.url)) });
 
@@ -51,9 +55,11 @@ async function initializeSettings() {
       $setOnInsert: {
         businessName: process.env.BUSINESS_NAME || "Party Pop",
         businessPhone: process.env.BUSINESS_PHONE || "",
-        upiId: process.env.UPI_ID || "",
         deliveryCharge: 100,
         setupCharge: 500,
+        serviceAreas: ["Bengaluru"],
+        serviceAreaLabel: "Kumaraswamy Layout",
+        serviceablePostalCodes: [...DEFAULT_SERVICEABLE_POSTAL_CODES],
       },
     },
     { upsert: true },
@@ -72,7 +78,7 @@ app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(
   cors({
     origin(origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+      if (!origin || isAllowedOrigin(origin, allowedOrigins)) return callback(null, true);
       callback(new Error("Origin is not allowed by CORS."));
     },
     credentials: true,
@@ -80,6 +86,7 @@ app.use(
     allowedHeaders: ["Content-Type"],
   }),
 );
+app.use("/api/webhooks/razorpay", express.raw({ type: "application/json", limit: "1mb" }));
 app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 app.use(requireSameOrigin);
@@ -92,6 +99,8 @@ app.use(
     legacyHeaders: false,
   }),
 );
+app.use("/api/auth", customerAuthRoutes);
+app.use("/api/customer", customerRoutes);
 app.use("/api", publicRoutes);
 app.use("/api/admin", adminRoutes);
 app.use((req, res) => res.status(404).json({ message: "Endpoint not found." }));
