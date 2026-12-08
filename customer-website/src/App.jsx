@@ -4,6 +4,7 @@ import { ArrowDown, ArrowRight, Check, ChevronDown, Menu, X } from "lucide-react
 import { getPublicSettings, getTheme, getThemeAvailability, getThemes } from "./services/api.js";
 import ThemeCard from "./components/ThemeCard.jsx";
 import WhatsAppButton from "./components/WhatsAppButton.jsx";
+import SeasonalEffects from "./components/SeasonalEffects.jsx";
 import CheckoutPage from "./pages/CheckoutPage.jsx";
 import BookingPage from "./pages/BookingPage.jsx";
 
@@ -34,10 +35,12 @@ function Header() {
         className="mobile-menu"
         onClick={() => setOpen(!open)}
         aria-label={open ? "Close menu" : "Open menu"}
+        aria-expanded={open}
+        aria-controls="primary-navigation"
       >
         {open ? <X /> : <Menu />}
       </button>
-      <nav className={open ? "main-nav nav-open" : "main-nav"}>
+      <nav id="primary-navigation" className={open ? "main-nav nav-open" : "main-nav"}>
         <Link to="/themes" onClick={() => setOpen(false)}>
           Explore themes
         </Link>
@@ -94,7 +97,14 @@ function HomePage() {
           </div>
         </div>
         <div className="hero-visual">
-          <img src={heroImage} alt="Warmly decorated celebration table with flowers and candles" />
+          <img
+            src={heroImage}
+            alt="Warmly decorated celebration table with flowers and candles"
+            onError={(event) => {
+              event.currentTarget.onerror = null;
+              event.currentTarget.src = "/demo-themes/midnight-masquerade.jpg";
+            }}
+          />
           <div className="hero-note">
             <span className="note-icon">✳</span>
             <span>
@@ -568,6 +578,7 @@ export default function App() {
   const settings = useSettings();
   return (
     <>
+      <SeasonalEffects season="christmas" />
       <Header />
       <Routes>
         <Route path="/" element={<HomePage />} />

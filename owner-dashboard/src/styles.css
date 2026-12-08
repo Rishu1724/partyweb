@@ -1136,3 +1136,259 @@ td small {
     padding: 20px 18px 40px;
   }
 }
+
+body {
+  min-width: 0;
+}
+
+:focus-visible {
+  outline: 3px solid #bd795e;
+  outline-offset: 2px;
+}
+
+.table-wrap {
+  max-width: 100%;
+  border-radius: 8px;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 900px) {
+  .dashboard-main {
+    min-width: 0;
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+
+  .theme-management-layout {
+    grid-template-columns: minmax(165px, 0.34fr) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 650px) {
+  .sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 10px 12px;
+  }
+
+  .sidebar-brand {
+    font-size: 14px;
+  }
+
+  .sidebar nav {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    margin: 0;
+  }
+
+  .side-link {
+    position: relative;
+    justify-content: center;
+    min-width: 0;
+    min-height: 42px;
+    padding: 7px 4px;
+    gap: 5px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .side-link svg {
+    flex: 0 0 auto;
+  }
+
+  .nav-count {
+    position: absolute;
+    top: 0;
+    right: 2px;
+    min-width: 15px;
+    height: 15px;
+  }
+
+  .dashboard-main {
+    width: 100%;
+    padding: 0 14px 40px;
+  }
+
+  .topbar {
+    height: auto;
+    min-height: 64px;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 0;
+  }
+
+  .topbar > div {
+    flex: 1 1 100%;
+  }
+
+  .topbar-title {
+    font-size: 15px;
+  }
+
+  .live-tag,
+  .topbar-signout {
+    min-height: 40px;
+    font-size: 10px;
+  }
+
+  .page-title {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .page-title p {
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .booking-count {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    text-align: left;
+  }
+
+  .booking-count strong {
+    font-size: 22px;
+  }
+
+  .filter-tabs {
+    max-width: 100%;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .filter-tabs button {
+    min-height: 40px;
+    font-size: 10px;
+  }
+
+  .search-field {
+    min-height: 44px;
+  }
+
+  .search-field input {
+    min-width: 0;
+    font-size: 16px;
+  }
+
+  .table-wrap {
+    border-radius: 6px;
+  }
+
+  .theme-management-layout,
+  .theme-editor-grid,
+  .package-editor-list,
+  .package-edit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .theme-list,
+  .theme-editor,
+  .package-theme,
+  .settings-card {
+    min-width: 0;
+    padding: 16px;
+  }
+
+  .editor-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .archive-button {
+    align-self: flex-start;
+    min-height: 40px;
+  }
+
+  .editor-actions {
+    justify-content: stretch;
+  }
+
+  .editor-actions .primary-button,
+  .editor-actions .file-button {
+    min-height: 44px;
+  }
+
+  .package-edit .primary-button {
+    grid-column: auto;
+  }
+
+  .settings-card h2 {
+    font-size: 20px;
+  }
+
+  .settings-card input,
+  .refund-form input,
+  .status-picker select,
+  .theme-editor-grid input,
+  .theme-editor-grid textarea,
+  .theme-editor-grid select,
+  .package-edit input,
+  .inventory-quantity,
+  .login-card input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .primary-button {
+    min-height: 44px;
+    font-size: 13px;
+  }
+
+  .drawer {
+    width: 100%;
+    padding: 18px 16px max(28px, env(safe-area-inset-bottom));
+  }
+
+  .detail-pair {
+    align-items: flex-start;
+  }
+
+  .detail-pair b {
+    max-width: 62%;
+    overflow-wrap: anywhere;
+  }
+
+  .action-row {
+    flex-wrap: wrap;
+  }
+
+  .action-row button {
+    min-height: 44px;
+  }
+
+  .login-shell {
+    padding: 22px 16px;
+  }
+
+  .login-card {
+    padding: 28px 22px;
+  }
+}
+
+@media (max-width: 380px) {
+  .sidebar {
+    padding-right: 9px;
+    padding-left: 9px;
+  }
+
+  .dashboard-main {
+    padding-right: 11px;
+    padding-left: 11px;
+  }
+
+  .side-link {
+    gap: 4px;
+    font-size: 9px;
+  }
+
+  .side-link svg {
+    width: 14px;
+  }
+}
