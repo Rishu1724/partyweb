@@ -3,57 +3,59 @@ import { Link, useLocation } from "react-router-dom";
 const policyDrafts = {
   terms: {
     title: "Terms and Conditions",
-    summary: "Review draft based on the current Party Pop website. Not a final contract.",
+    summary:
+      "Proposed starter terms for Party Pop. Cancellation and refund periods below are suggestions and need business and legal approval.",
     sections: [
       [
-        "Using the rental service",
-        "Party Pop offers celebration themes and related items for rental. The themes, packages, rental dates, prices, delivery or setup options, and any security deposit shown at checkout apply to the request you submit. You must provide accurate account, contact, rental, and delivery information.",
+        "Who provides the service",
+        "Party Pop is the name used for this celebration-rental service. Before publication, the owner must confirm the legal name and address of the business that operates Party Pop. These terms apply when you browse the catalogue, create an account, or request a rental.",
       ],
       [
         "Booking and payment",
-        "A submitted request is subject to theme and date availability, service-area checks, and payment confirmation. A booking is confirmed only after the website reports that payment has been captured and the booking status is updated. Payments are processed through the payment provider shown at checkout. Keep your booking confirmation and payment receipt.",
+        "A booking request depends on theme and date availability, delivery-area checks, and successful payment. The package, rental dates, service option, price, delivery or setup charge, and security deposit shown at checkout form the proposed order. A booking is confirmed only when the website shows payment as captured and the booking status as confirmed. Payments are handled by the provider shown at checkout; keep your confirmation and receipt.",
       ],
       [
         "Delivery, rental period, and returns",
-        "Delivery is available only in the service areas and postal codes shown by the website. The selected package and booking confirmation state the rental dates and available service option. You must provide a deliverable address and coordinate access and return with Party Pop. The owner must confirm delivery, handover, and return time procedures before accepting live bookings.",
+        "Delivery is limited to the service areas and postal codes shown on the website. Your booking confirmation states the rental dates and selected delivery, setup, or pickup option. You are responsible for providing an accurate address and arranging access. Return the rented items by the agreed return time with the included components. Contact Party Pop promptly if delivery, access, or return arrangements need to change.",
       ],
       [
-        "Deposits, condition, and returns",
-        "Any security deposit is shown before payment. The website currently describes the deposit as refundable after returned items are inspected, with normal wear and tear not charged and any deduction explained with evidence and actual costs. Inspection timing, deduction limits, and deposit-refund timing still require business confirmation before this draft can become final.",
+        "Cancellation and rescheduling (proposed)",
+        "Suggested starting rule: cancel at least 7 days before delivery for a full refund; cancel 72 hours to 7 days before delivery for a 50% refund of the rental charge; cancellations less than 72 hours before delivery are not refundable for the rental charge. The security deposit remains refundable after return and inspection, subject to the damage rules below. You may request one date change at least 72 hours before delivery, subject to availability; otherwise the cancellation rule applies. If Party Pop cancels and cannot offer an acceptable replacement, all amounts paid are refunded. The owner must approve these periods and confirm how delivery, setup, and payment-provider charges are treated.",
       ],
       [
-        "Cancellations, rescheduling, and late returns",
-        "Cancellation deadlines, rescheduling eligibility, cancellation charges, refunds, late-return charges, and the process for reporting a problem have not yet been set in the published policy. These rules must be supplied by the business and reviewed before registration and live bookings are enabled.",
+        "Security deposit, damage, and late returns (proposed)",
+        "The deposit amount is shown before payment. After return, Party Pop inspects the items; normal wear and tear is not charged. Any proposed deduction should be limited to documented, reasonable repair or replacement costs and explained to you with supporting details. Suggested deposit-refund target: within 7 business days after inspection, subject to payment-provider processing. A late return may incur the applicable package's extra-day rental price for each additional day, if this rule is approved and disclosed before booking. The owner must confirm inspection, evidence, dispute, and refund procedures before publication.",
       ],
       [
-        "Business contact and disputes",
-        "The business's legal name, customer-support contact, complaint process, and applicable dispute-resolution details must be added and reviewed before this policy is finalized.",
+        "Customer support and applicable rights",
+        "For booking problems or complaints, use the customer-support contact shown on the website or the support/complaint option in your account. Nothing in these proposed terms removes rights that cannot be excluded under applicable law. The business must review the final legal identity, complaint handling, and dispute-resolution wording before publication.",
       ],
     ],
   },
   privacy: {
     title: "Privacy Policy",
-    summary: "Review draft describing current website data use. Not a final privacy notice.",
+    summary:
+      "Proposed starter privacy notice based on current website features. The owner must confirm the contact and retention details before approval.",
     sections: [
       [
         "Information this website uses",
-        "Depending on how you use the service, Party Pop processes your name, email address, mobile and optional WhatsApp numbers, account and profile details, saved delivery addresses and map coordinates, booking and rental details, payment references, and customer-support messages. The website also uses account-session cookies to keep you signed in.",
+        "Depending on how you use the service, Party Pop may process your name, email address, mobile and optional WhatsApp numbers, profile details, saved delivery addresses and map coordinates, booking and rental details, payment status and transaction references, support messages, and notification choices. For account security, the service also processes session cookies and limited technical information such as IP address and browser or device details.",
       ],
       [
         "How information is used",
-        "Information is used to create and secure accounts, verify contact details, show availability, take and manage rental requests, coordinate delivery and returns, process payments, respond to support requests, prevent misuse, and meet applicable legal obligations. Browser location is optional; you can enter an address and select a map location manually.",
+        "Information is used to create and secure accounts, verify contact details, show theme availability, manage bookings and payments, arrange delivery and returns, respond to support requests, protect the service, and meet applicable legal obligations. Browser geolocation is optional; you can enter an address and select a map location manually.",
       ],
       [
-        "Service providers",
-        "Information may be processed by providers that host the website and API, store account or booking data, deliver email or mobile verification messages, host theme images, or process payments. WhatsApp notifications are sent only when you opt in. The business must confirm the provider list, provider locations, and any required transfer disclosures before this notice is finalized.",
+        "Service providers and payments",
+        "Information may be processed by providers that host the website and API, store account or booking data, deliver email or mobile verification messages, host theme images, or process payments. Payment details are handled by the payment provider; Party Pop receives transaction references and status needed to manage your booking. WhatsApp notifications are sent only if you opt in. The owner must verify the provider names, locations, and required disclosures before publication.",
       ],
       [
-        "Security and retention",
-        "The service uses account verification and session controls to protect access. No complete data-retention schedule or account-deletion process is currently published. The business must set retention periods, explain how deletion or access requests are handled, and add an appropriate privacy contact before launch.",
+        "Location and communications",
+        "You can choose whether to allow browser location access and whether to opt in to WhatsApp notifications. You can withdraw WhatsApp consent through your account. Map location is used to support delivery; it is not live tracking.",
       ],
       [
-        "Your choices and privacy contact",
-        "You can choose whether to share browser location and whether to opt in to WhatsApp notifications. The business must provide a contact for privacy questions and requests, explain how to withdraw notification consent, and confirm any other rights and response procedures that apply before this notice is finalized.",
+        "Retention, requests, and contact",
+        "Suggested approach: keep account information while the account is active and retain booking, payment, security, and complaint records only as long as reasonably needed for service, accounting, dispute handling, and legal obligations; then delete or de-identify them where appropriate. Customers may submit privacy questions or requests through the support contact shown on the website or the account complaint option. The owner must confirm retention periods, account-deletion handling, the responsible legal entity, and privacy-request procedures before approval.",
       ],
     ],
   },
@@ -67,8 +69,9 @@ export default function PolicyPage() {
       <p className="auth-eyebrow">PARTY POP · REVIEW DRAFT</p>
       <h1>{policy.title}</h1>
       <div className="policy-draft-notice" role="note">
-        {policy.summary} Registration remains disabled until both policies and the missing business
-        details are reviewed and approved. The owner must then set{" "}
+        {policy.summary} These drafts are not legal advice or approved business policy. Registration
+        remains disabled until both policies are reviewed and approved, the owner confirms the
+        business details, and the server is configured to enable sign-up. The owner must then set{" "}
         <code>POLICIES_FINALIZED=true</code>.
       </div>
       {policy.sections.map(([title, body]) => (
