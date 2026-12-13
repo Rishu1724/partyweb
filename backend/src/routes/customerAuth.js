@@ -13,6 +13,7 @@ import { sendPasswordResetEmail, sendVerificationEmail } from "../services/email
 import {
   issueCustomerSession,
   clearCustomerCookies,
+  clearRegistrationCookie,
   setRegistrationCookie,
 } from "../services/customerSessions.js";
 import { sendMobileOtp } from "../services/sms.js";
@@ -21,6 +22,7 @@ import {
   generateOtp,
   hashOpaqueToken,
   hashOtp,
+  hasVerifiedContact,
   normalizeIndianPhone,
   safeCustomer,
   verifyHash,
@@ -142,6 +144,19 @@ async function createEmailAction(user, purpose, sender) {
   return action;
 }
 
+async function discardPendingRegistration(user, res) {
+  await Promise.all([
+    EmailActionToken.deleteMany({ userId: user._id, purpose: "verify_email" }),
+    User.deleteOne({
+      _id: user._id,
+      role: "customer",
+      mobileVerifiedAt: null,
+      emailVerifiedAt: null,
+    }),
+  ]);
+  clearCustomerCookies(res);
+}
+
 async function auditCustomer(req, user, action) {
   await AuditLog.create({
     actor: user._id,
@@ -192,24 +207,22 @@ router.post("/register", registrationLimiter, async (req, res, next) => {
     });
     setRegistrationCookie(res, user._id);
     try {
-      await sendOtpForUser(user);
+      await auditCustomer(req, user, "customer.registered");
     } catch (error) {
-      await Promise.all([
-        OtpChallenge.deleteOne({ userId: user._id, purpose: "mobile_verification" }),
-        User.deleteOne({ _id: user._id, role: "customer", mobileVerifiedAt: null }),
-      ]);
-      clearCustomerCookies(res);
+      await discardPendingRegistration(user, res);
       throw error;
     }
-    await auditCustomer(req, user, "customer.registered");
     try {
       await createEmailAction(user, "verify_email", sendVerificationEmail);
     } catch (error) {
-      console.error("Email verification delivery failed:", error.message);
+      await discardPendingRegistration(user, res);
+      console.error("Registration email delivery failed:", error.message);
+      return res.status(error.status || 502).json({
+        message: "Email verification could not be sent. Please try again later.",
+      });
     }
     res.status(202).json({
-      message: "If registration succeeded, verification instructions have been sent.",
-      mobile: `${phone.slice(0, 3)}******${phone.slice(-2)}`,
+      message: "Check your email for a verification link to activate your account.",
     });
   } catch (error) {
     next(error);
@@ -292,15 +305,59 @@ router.post("/email/verify", async (req, res, next) => {
     );
     if (!action)
       return res.status(400).json({ message: "This verification link is invalid or expired." });
+    const pendingUser = await User.findOne({
+      _id: action.userId,
+      role: "customer",
+      suspendedAt: null,
+    });
+    if (!pendingUser)
+      return res.status(400).json({ message: "This verification link is invalid or expired." });
+    const update = { emailVerifiedAt: new Date() };
+    if (!pendingUser.mobileVerifiedAt) update.active = true;
     const user = await User.findOneAndUpdate(
-      { _id: action.userId, role: "customer" },
-      { $set: { emailVerifiedAt: new Date() } },
+      { _id: pendingUser._id, role: "customer", suspendedAt: null },
+      { $set: update },
       { new: true },
     );
     if (!user)
       return res.status(400).json({ message: "This verification link is invalid or expired." });
+    const isPendingRegistration = registrationUserId(req) === user._id.toString();
     await auditCustomer(req, user, "customer.email_verified");
+    if (isPendingRegistration) {
+      clearRegistrationCookie(res);
+      await issueCustomerSession(req, res, user);
+    }
     res.json({ message: "Email address verified.", customer: safeCustomer(user) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/email/resend-registration", verificationLimiter, async (req, res, next) => {
+  try {
+    const userId = registrationUserId(req);
+    if (!userId)
+      return res
+        .status(401)
+        .json({ message: "Restart registration to request a verification email." });
+    const user = await User.findOne({
+      _id: userId,
+      role: "customer",
+      emailVerifiedAt: null,
+      suspendedAt: null,
+    });
+    if (!user)
+      return res.status(202).json({ message: "If eligible, a verification email will be sent." });
+    await EmailActionToken.deleteMany({ userId: user._id, purpose: "verify_email" });
+    try {
+      await createEmailAction(user, "verify_email", sendVerificationEmail);
+    } catch (error) {
+      await EmailActionToken.deleteMany({ userId: user._id, purpose: "verify_email" });
+      return res
+        .status(error.status || 502)
+        .json({ message: "Email verification could not be sent. Try again later." });
+    }
+    res.status(202).json({ message: "A new verification link has been sent to your email." });
   } catch (error) {
     next(error);
   }
@@ -343,7 +400,7 @@ router.post("/login", loginLimiter, async (req, res, next) => {
       parsed.data.password,
       user?.passwordHash || dummyPasswordHash,
     );
-    if (!user || !passwordMatches || !user.active || !user.mobileVerifiedAt || user.suspendedAt)
+    if (!user || !passwordMatches || !user.active || !hasVerifiedContact(user) || user.suspendedAt)
       return res.status(401).json({ message: "Email/mobile number or password is incorrect." });
     await auditCustomer(req, user, "customer.login");
     await issueCustomerSession(req, res, user);
@@ -374,7 +431,7 @@ router.post("/refresh", async (req, res, next) => {
       _id: session.userId,
       role: "customer",
       active: true,
-      mobileVerifiedAt: { $type: "date" },
+      $or: [{ mobileVerifiedAt: { $type: "date" } }, { emailVerifiedAt: { $type: "date" } }],
       suspendedAt: null,
     });
     if (!user) {

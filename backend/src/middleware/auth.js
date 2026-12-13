@@ -49,7 +49,7 @@ export async function requireCustomer(req, res, next) {
       _id: payload.sub,
       role: "customer",
       active: true,
-      mobileVerifiedAt: { $type: "date" },
+      $or: [{ mobileVerifiedAt: { $type: "date" } }, { emailVerifiedAt: { $type: "date" } }],
       suspendedAt: null,
     });
     if (!user) return res.status(403).json({ message: "Customer account access is unavailable." });
@@ -71,8 +71,6 @@ export async function requireCustomer(req, res, next) {
 
 export function requireCheckoutReady(req, res, next) {
   const user = req.customer;
-  if (!user?.mobileVerifiedAt)
-    return res.status(403).json({ message: "Verify your mobile number before checkout." });
   if (!user.emailVerifiedAt)
     return res.status(403).json({ message: "Verify your email address before checkout." });
   if (!user.profileCompletedAt)

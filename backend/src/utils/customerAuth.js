@@ -75,3 +75,7 @@ export function safeCustomer(user) {
     state: user.state,
   };
 }
+
+export function hasVerifiedContact(user) {
+  return Boolean(user?.mobileVerifiedAt || user?.emailVerifiedAt);
+}

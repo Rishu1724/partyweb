@@ -87,8 +87,9 @@ export async function verifyCustomerEmail(token) {
   return data;
 }
 
-export async function resendCustomerEmailVerification() {
-  const { data } = await api.post("/auth/email/resend");
+export async function resendCustomerEmailVerification({ pendingRegistration = false } = {}) {
+  const endpoint = pendingRegistration ? "/auth/email/resend-registration" : "/auth/email/resend";
+  const { data } = await api.post(endpoint);
   return data;
 }
 

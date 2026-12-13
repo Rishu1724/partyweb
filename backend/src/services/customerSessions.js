@@ -53,4 +53,10 @@ export function clearCustomerCookies(res) {
   }
 }
 
+export function clearRegistrationCookie(res) {
+  const options = customerCookieOptions("/api/auth", 0);
+  delete options.maxAge;
+  res.clearCookie(REGISTRATION_COOKIE, options);
+}
+
 export { ACCESS_COOKIE, REFRESH_COOKIE, REGISTRATION_COOKIE, refreshMaxAge };

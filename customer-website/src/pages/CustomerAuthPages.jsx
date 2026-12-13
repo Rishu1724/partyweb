@@ -66,7 +66,7 @@ export function RegisterPage() {
     setBusy(true);
     try {
       await register(values);
-      navigate("/verify-mobile");
+      navigate("/verify-email?pending=1");
     } catch (requestError) {
       setError(
         requestError.response?.data?.message || "Registration could not be completed. Try again.",
@@ -79,7 +79,7 @@ export function RegisterPage() {
   return (
     <AuthShell
       title="Create your account"
-      description="Register to save your delivery details and book a celebration."
+      description="Register, then verify your email to activate your account. SMS verification is not required."
     >
       <form className="customer-auth-form" onSubmit={submit}>
         <label>
@@ -236,6 +236,9 @@ export function LoginPage() {
         <Link to="/forgot-password">Forgot your password?</Link>
       </p>
       <p className="auth-footer">
+        New accounts must verify the link sent to their email before signing in.
+      </p>
+      <p className="auth-footer">
         New here? <Link to="/register">Create an account</Link>
       </p>
     </AuthShell>
@@ -328,6 +331,7 @@ export function VerifyMobilePage() {
 
 export function VerifyEmailPage() {
   const [params] = useSearchParams();
+  const pendingRegistration = params.get("pending") === "1";
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -355,7 +359,7 @@ export function VerifyEmailPage() {
     setNotice("");
     setBusy(true);
     try {
-      const response = await resendCustomerEmailVerification();
+      const response = await resendCustomerEmailVerification({ pendingRegistration });
       setNotice(response.message);
     } catch (requestError) {
       setError(requestError.response?.data?.message || "A verification email could not be sent.");
@@ -366,7 +370,11 @@ export function VerifyEmailPage() {
   return (
     <AuthShell
       title="Verify your email"
-      description="Email verification is separate from mobile verification and is required before checkout."
+      description={
+        pendingRegistration
+          ? "We sent an activation link to your email. Open it to finish creating your account."
+          : "Verify your email to secure your account and continue to checkout."
+      }
     >
       {notice && (
         <div className="auth-message auth-success">
@@ -375,7 +383,7 @@ export function VerifyEmailPage() {
         </div>
       )}
       <ErrorMessage>{error}</ErrorMessage>
-      {customer && !customer.emailVerified ? (
+      {(customer && !customer.emailVerified) || pendingRegistration ? (
         <button className="button button-dark button-wide" onClick={resend} disabled={busy}>
           {busy ? "Sending…" : "Resend verification email"}
         </button>
