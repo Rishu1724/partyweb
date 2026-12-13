@@ -11,11 +11,12 @@ const markerIcon = new L.Icon({
   iconAnchor: [12, 41],
 });
 
-function PinSelector({ position, onChange }) {
+function PinSelector({ position, initialLocation, onChange }) {
   const map = useMap();
   useEffect(() => {
-    if (position) map.flyTo([position.latitude, position.longitude], Math.max(map.getZoom(), 15));
-  }, [map, position]);
+    const center = position || initialLocation;
+    if (center) map.flyTo([center.latitude, center.longitude], Math.max(map.getZoom(), 15));
+  }, [map, position, initialLocation]);
   useMapEvents({
     click(event) {
       onChange({ latitude: event.latlng.lat, longitude: event.latlng.lng });
@@ -47,20 +48,22 @@ function loadGoogleMaps() {
   return googleMapsLoader;
 }
 
-function GoogleMapPicker({ location, onChange, onError }) {
+function GoogleMapPicker({ location, initialLocation, onChange, onError }) {
   const elementRef = useRef(null);
   const mapRef = useRef(null);
   const markerRef = useRef(null);
   const onChangeRef = useRef(onChange);
   const onErrorRef = useRef(onError);
   const locationRef = useRef(location);
+  const initialLocationRef = useRef(initialLocation);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     onChangeRef.current = onChange;
     onErrorRef.current = onError;
     locationRef.current = location;
-  }, [location, onChange, onError]);
+    initialLocationRef.current = initialLocation;
+  }, [location, initialLocation, onChange, onError]);
 
   useEffect(() => {
     let active = true;
@@ -68,7 +71,7 @@ function GoogleMapPicker({ location, onChange, onError }) {
     loadGoogleMaps()
       .then((maps) => {
         if (!active || !elementRef.current) return;
-        const selectedLocation = locationRef.current;
+        const selectedLocation = locationRef.current || initialLocationRef.current;
         const center = selectedLocation
           ? { lat: selectedLocation.latitude, lng: selectedLocation.longitude }
           : { lat: 12.9716, lng: 77.5946 };
@@ -105,18 +108,28 @@ function GoogleMapPicker({ location, onChange, onError }) {
   }, []);
 
   useEffect(() => {
-    if (!location || !mapRef.current || !markerRef.current) return;
-    const point = { lat: location.latitude, lng: location.longitude };
+    const selectedLocation = location || initialLocation;
+    if (!selectedLocation || !mapRef.current || !markerRef.current) return;
+    const point = { lat: selectedLocation.latitude, lng: selectedLocation.longitude };
     markerRef.current.setPosition(point);
     mapRef.current.panTo(point);
-    mapRef.current.setZoom(Math.max(mapRef.current.getZoom(), 15));
-  }, [location]);
+    if (location) mapRef.current.setZoom(Math.max(mapRef.current.getZoom(), 15));
+  }, [location, initialLocation]);
 
   if (failed)
     return (
       <MapContainer
-        center={location ? [location.latitude, location.longitude] : [12.9716, 77.5946]}
-        zoom={location ? 16 : 11}
+        center={
+          location || initialLocation
+            ? [(location || initialLocation).latitude, (location || initialLocation).longitude]
+            : [12.9716, 77.5946]
+        }
+        key={
+          initialLocation
+            ? `${initialLocation.latitude},${initialLocation.longitude}`
+            : "default-location"
+        }
+        zoom={location || initialLocation ? 16 : 11}
         scrollWheelZoom={false}
         className="location-map"
       >
@@ -124,10 +137,124 @@ function GoogleMapPicker({ location, onChange, onError }) {
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-        <PinSelector position={location} onChange={onChange} />
+        <PinSelector position={location} initialLocation={initialLocation} onChange={onChange} />
       </MapContainer>
     );
   return <div className="location-map google-location-map" ref={elementRef} />;
+}
+
+export function LocationPinPicker({
+  location,
+  initialLocation,
+  onLocationChange,
+  title = "Delivery location",
+  description = "Capture your location now or choose the delivery pin on the map.",
+}) {
+  const [message, setMessage] = useState("");
+  const hasGoogleMapsKey = Boolean(import.meta.env.VITE_GOOGLE_MAPS_API_KEY);
+
+  function useCurrentLocation() {
+    setMessage("");
+    if (!navigator.geolocation) {
+      setMessage("Location is not supported by this browser. Select your delivery pin on the map.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        onLocationChange({
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          source: "gps",
+        });
+        setMessage("Current location captured. You can move the pin to adjust the delivery point.");
+      },
+      (error) => {
+        const messages = {
+          1: "Location permission was denied. Select your delivery pin on the map instead.",
+          2: "Your location could not be determined. Try again or select the pin on the map.",
+          3: "Location request timed out. Try again or select the pin on the map.",
+        };
+        setMessage(
+          messages[error.code] || "Could not get your location. Select the pin on the map.",
+        );
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    );
+  }
+
+  function selectManualLocation(nextLocation) {
+    onLocationChange({ ...nextLocation, source: "manual" });
+  }
+
+  const mapCenter = location || initialLocation;
+  return (
+    <>
+      <div className="field-heading">
+        <div>
+          <label>
+            {title} <span className="required">*</span>
+          </label>
+          <p>{description}</p>
+        </div>
+        <button
+          type="button"
+          className="button button-outline button-small"
+          onClick={useCurrentLocation}
+        >
+          <Crosshair size={16} /> Use my current location
+        </button>
+      </div>
+      <div className="map-label">
+        <MapPin size={16} />{" "}
+        {location ? "Tap the map to move the delivery pin" : "Choose the delivery pin on the map"}
+      </div>
+      {hasGoogleMapsKey ? (
+        <GoogleMapPicker
+          location={location}
+          initialLocation={initialLocation}
+          onChange={selectManualLocation}
+          onError={setMessage}
+        />
+      ) : (
+        <MapContainer
+          center={mapCenter ? [mapCenter.latitude, mapCenter.longitude] : [12.9716, 77.5946]}
+          key={
+            initialLocation
+              ? `${initialLocation.latitude},${initialLocation.longitude}`
+              : "default-location"
+          }
+          zoom={mapCenter ? 16 : 11}
+          scrollWheelZoom={false}
+          className="location-map"
+        >
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          />
+          <PinSelector
+            position={location}
+            initialLocation={initialLocation}
+            onChange={selectManualLocation}
+          />
+        </MapContainer>
+      )}
+      {location && (
+        <p className="coordinates">
+          Pin confirmed ({location.source === "gps" ? "GPS" : "map"}):{" "}
+          {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}
+        </p>
+      )}
+      {message && (
+        <p className="form-message" role="status">
+          {message}
+        </p>
+      )}
+      <p className="privacy-note">
+        The location is captured once for this delivery only. It is not tracked in the background.{" "}
+        {hasGoogleMapsKey ? "Map data © Google." : "Map data © OpenStreetMap contributors."}
+      </p>
+    </>
+  );
 }
 
 export default function LocationPicker({
@@ -138,53 +265,8 @@ export default function LocationPicker({
   serviceAreaLabel = "Kumaraswamy Layout",
   serviceablePostalCodes = ["560078"],
 }) {
-  const [message, setMessage] = useState("");
-  const hasGoogleMapsKey = Boolean(import.meta.env.VITE_GOOGLE_MAPS_API_KEY);
-
-  function useCurrentLocation() {
-    setMessage("");
-    if (!navigator.geolocation) {
-      setMessage(
-        "Location is not supported by this browser. You can still enter your address or select a pin.",
-      );
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        onLocationChange({ latitude: coords.latitude, longitude: coords.longitude });
-        setMessage("Location selected. You can drag the pin or tap the map to adjust it.");
-      },
-      (error) => {
-        const messages = {
-          1: "Location permission was denied. Enter your address or select your pin on the map instead.",
-          2: "Your location could not be determined. Try again or select your pin on the map.",
-          3: "Location request timed out. Try again or select your pin on the map.",
-        };
-        setMessage(
-          messages[error.code] || "Could not get your location. Please select your pin on the map.",
-        );
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
-    );
-  }
-
   return (
     <section className="location-section">
-      <div className="field-heading">
-        <div>
-          <label>
-            Delivery location <span className="required">*</span>
-          </label>
-          <p>We use this only to deliver and collect your rental items.</p>
-        </div>
-        <button
-          type="button"
-          className="button button-outline button-small"
-          onClick={useCurrentLocation}
-        >
-          <Crosshair size={16} /> Use my current location
-        </button>
-      </div>
       <div className="address-grid">
         <input
           required
@@ -248,41 +330,7 @@ export default function LocationPicker({
         Delivery is currently available only in {serviceAreaLabel} (PIN code
         {serviceablePostalCodes.length === 1 ? "" : "s"} {serviceablePostalCodes.join(", ")}).
       </p>
-      <div className="map-label">
-        <MapPin size={16} />{" "}
-        {location ? "Tap the map to move the delivery pin" : "Choose the delivery pin on the map"}
-      </div>
-      {hasGoogleMapsKey ? (
-        <GoogleMapPicker location={location} onChange={onLocationChange} onError={setMessage} />
-      ) : (
-        <MapContainer
-          center={location ? [location.latitude, location.longitude] : [12.9716, 77.5946]}
-          zoom={location ? 16 : 11}
-          scrollWheelZoom={false}
-          className="location-map"
-        >
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
-          <PinSelector position={location} onChange={onLocationChange} />
-        </MapContainer>
-      )}
-      {location && (
-        <p className="coordinates">
-          Pin selected: {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}
-        </p>
-      )}
-      {message && (
-        <p className="form-message" role="status">
-          {message}
-        </p>
-      )}
-      <p className="privacy-note">
-        Precise location is requested only when you tap the button. Nothing is tracked in the
-        background.{" "}
-        {hasGoogleMapsKey ? "Map data © Google." : "Map data © OpenStreetMap contributors."}
-      </p>
+      <LocationPinPicker location={location} onLocationChange={onLocationChange} />
     </section>
   );
 }

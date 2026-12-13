@@ -9,6 +9,7 @@ import {
   submitBooking,
   verifyPayment,
 } from "../services/api.js";
+import { LocationPinPicker } from "../components/LocationPicker.jsx";
 const localDate = () => {
   const now = new Date();
   return [
@@ -42,6 +43,7 @@ export default function CheckoutPage() {
   const [paymentAwaitingConfirmation, setPaymentAwaitingConfirmation] = useState(false);
   const [addresses, setAddresses] = useState([]);
   const [addressId, setAddressId] = useState("");
+  const [deliveryLocation, setDeliveryLocation] = useState(null);
   const [bookingConfirmed, setBookingConfirmed] = useState(false);
   const [rental, setRental] = useState({
     startDate: "",
@@ -59,6 +61,7 @@ export default function CheckoutPage() {
     getCustomerAddresses()
       .then(({ addresses: savedAddresses }) => {
         setAddresses(savedAddresses);
+        setDeliveryLocation(null);
         setAddressId(
           (current) => current || savedAddresses.find((item) => item.isDefault)?.id || "",
         );
@@ -76,6 +79,7 @@ export default function CheckoutPage() {
       theme?.packages?.find((item) => item._id === params.get("package")) || theme?.packages?.[0],
     [theme, params],
   );
+  const selectedAddress = addresses.find((item) => item.id === addressId);
   const days =
     rental.startDate && rental.endDate
       ? Math.max(
@@ -87,8 +91,8 @@ export default function CheckoutPage() {
         )
       : 1;
   const rentalTotal = (selectedPackage?.rentalPrice || 0) * days;
-  const deliveryFee = rental.service === "pickup" ? 0 : settings.deliveryCharge || 0;
-  const setupFee = rental.service === "setup" ? settings.setupCharge || 0 : 0;
+  const deliveryFee = settings.deliveryCharge ?? 100;
+  const setupFee = rental.service === "setup" ? (settings.setupCharge ?? 500) : 0;
   const estimatedAmount =
     rentalTotal + deliveryFee + setupFee + (selectedPackage?.securityDeposit || 0);
   const payableAmount = booking?.charges.total ?? estimatedAmount;
@@ -99,8 +103,9 @@ export default function CheckoutPage() {
 
   function validateBeforePayment() {
     if (!theme || !selectedPackage) return "Please choose a rental theme before checkout.";
-    const selectedAddress = addresses.find((item) => item.id === addressId);
     if (!selectedAddress) return "Add or choose a saved delivery address.";
+    if (!deliveryLocation)
+      return "Capture your current location or select the delivery pin on the map.";
     if (!bookingConfirmed) return "Confirm the booking details before continuing to payment.";
     if (rental.startDate && rental.endDate && rental.endDate < rental.startDate)
       return "The return date must be on or after the rental start date.";
@@ -129,6 +134,11 @@ export default function CheckoutPage() {
         packageId: selectedPackage._id,
         rental: { ...rental, guests: Number(rental.guests), days },
         addressId,
+        deliveryLocation: {
+          latitude: deliveryLocation.latitude,
+          longitude: deliveryLocation.longitude,
+          source: deliveryLocation.source,
+        },
         bookingConfirmed: true,
       });
       setBooking(created);
@@ -254,33 +264,50 @@ export default function CheckoutPage() {
                   <span>01</span>
                   <div>
                     <h2>Choose your delivery address</h2>
-                    <p>Only your saved, verified delivery details can be used for checkout.</p>
+                    <p>Choose your saved address, then confirm the delivery pin for this order.</p>
                   </div>
                 </div>
                 {addresses.length ? (
-                  <div className="checkout-address-options">
-                    {addresses.map((savedAddress) => (
-                      <label className="checkout-address-option" key={savedAddress.id}>
-                        <input
-                          type="radio"
-                          name="deliveryAddress"
-                          value={savedAddress.id}
-                          checked={addressId === savedAddress.id}
-                          onChange={() => setAddressId(savedAddress.id)}
-                        />
-                        <span>
-                          <strong>
-                            {savedAddress.label}
-                            {savedAddress.isDefault ? " · Default" : ""}
-                          </strong>
-                          <small>
-                            {savedAddress.houseNumber}, {savedAddress.street}, {savedAddress.area},{" "}
-                            {savedAddress.city} {savedAddress.postalCode}
-                          </small>
-                        </span>
-                      </label>
-                    ))}
-                  </div>
+                  <>
+                    <div className="checkout-address-options">
+                      {addresses.map((savedAddress) => (
+                        <label className="checkout-address-option" key={savedAddress.id}>
+                          <input
+                            type="radio"
+                            name="deliveryAddress"
+                            value={savedAddress.id}
+                            checked={addressId === savedAddress.id}
+                            onChange={() => {
+                              setAddressId(savedAddress.id);
+                              setDeliveryLocation(null);
+                            }}
+                          />
+                          <span>
+                            <strong>
+                              {savedAddress.label}
+                              {savedAddress.isDefault ? " · Default" : ""}
+                            </strong>
+                            <small>
+                              {savedAddress.houseNumber}, {savedAddress.street}, {savedAddress.area}
+                              , {savedAddress.city} {savedAddress.postalCode}
+                            </small>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                    {selectedAddress && (
+                      <LocationPinPicker
+                        location={deliveryLocation}
+                        initialLocation={{
+                          latitude: selectedAddress.latitude,
+                          longitude: selectedAddress.longitude,
+                        }}
+                        onLocationChange={setDeliveryLocation}
+                        title="Current delivery pin"
+                        description="Capture GPS now or manually adjust the pin. This one-time location is sent to the owner for delivery."
+                      />
+                    )}
+                  </>
                 ) : (
                   <div className="notice">
                     No saved addresses yet. Add one in your{" "}
@@ -359,7 +386,6 @@ export default function CheckoutPage() {
                     <select name="service" value={rental.service} onChange={changeRental}>
                       <option value="delivery">Delivery</option>
                       <option value="setup">Delivery + setup</option>
-                      <option value="pickup">I'll collect it</option>
                     </select>
                   </label>
                 </div>
@@ -380,8 +406,8 @@ export default function CheckoutPage() {
                     required
                   />
                   <span>
-                    I confirm the selected theme, rental dates, saved delivery address, and
-                    displayed total.
+                    I confirm the selected theme, rental dates, saved delivery address, delivery
+                    pin, and displayed total.
                   </span>
                 </label>
               </section>

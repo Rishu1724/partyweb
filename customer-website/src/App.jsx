@@ -265,7 +265,7 @@ function HomePage() {
             ],
             [
               "Do you deliver and set up?",
-              "We personally deliver in our service area. Available delivery, pickup and setup options are confirmed for your address and dates.",
+              "We personally deliver in our service area. You can choose delivery or delivery with setup for your address and dates.",
             ],
           ].map(([q, a]) => (
             <details key={q}>

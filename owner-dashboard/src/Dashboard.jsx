@@ -274,19 +274,43 @@ function BookingDetails({ id, onClose, refresh }) {
               <b>{booking.customer.name}</b>
             </div>
             <div className="detail-pair">
-              <span>Phone</span>
-              <a
-                href={`https://wa.me/91${booking.customer.phone}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {booking.customer.phone}
-              </a>
+              <span>Account phone</span>
+              <a href={`tel:+91${booking.customer.phone}`}>{booking.customer.phone}</a>
             </div>
             <div className="detail-pair">
               <span>Email</span>
-              <b>{booking.customer.email || "—"}</b>
+              {booking.customer.email ? (
+                <a href={`mailto:${booking.customer.email}`}>{booking.customer.email}</a>
+              ) : (
+                <b>—</b>
+              )}
             </div>
+            {booking.customer.whatsAppNumber && (
+              <div className="detail-pair">
+                <span>WhatsApp</span>
+                <a
+                  href={`https://wa.me/${booking.customer.whatsAppNumber.replace(/\D/g, "")}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {booking.customer.whatsAppNumber}
+                </a>
+              </div>
+            )}
+            {booking.customer.alternateContact && (
+              <div className="detail-pair">
+                <span>Alternate phone</span>
+                <a href={`tel:${booking.customer.alternateContact}`}>
+                  {booking.customer.alternateContact}
+                </a>
+              </div>
+            )}
+            {booking.customer.preferredCommunication && (
+              <div className="detail-pair">
+                <span>Preferred contact</span>
+                <b>{booking.customer.preferredCommunication}</b>
+              </div>
+            )}
             <h3>Delivery location</h3>
             <p className="address-copy">
               {booking.address.line1}, {booking.address.building} {booking.address.street},{" "}
@@ -297,6 +321,26 @@ function BookingDetails({ id, onClose, refresh }) {
             <a className="map-button" href={booking.mapsUrl} target="_blank" rel="noreferrer">
               <MapPin size={16} /> Open delivery pin in Maps <ExternalLink size={14} />
             </a>
+            <div className="detail-pair">
+              <span>Pin captured</span>
+              <b>
+                {booking.location?.capturedAt
+                  ? new Date(booking.location.capturedAt).toLocaleString("en-IN", {
+                      timeZone: "Asia/Kolkata",
+                    })
+                  : "Saved address pin"}
+              </b>
+            </div>
+            <div className="detail-pair">
+              <span>Pin source</span>
+              <b>
+                {booking.location?.source === "gps"
+                  ? "GPS snapshot at checkout"
+                  : booking.location?.source === "manual"
+                    ? "Customer-selected map pin"
+                    : "Previously saved address"}
+              </b>
+            </div>
             <h3>Rental</h3>
             <div className="detail-pair">
               <span>Theme / package</span>

@@ -16,7 +16,7 @@ const policyDrafts = {
       ],
       [
         "Delivery, rental period, and returns",
-        "Delivery is limited to the service areas and postal codes shown on the website. Your booking confirmation states the rental dates and selected delivery, setup, or pickup option. You are responsible for providing an accurate address and arranging access. Return the rented items by the agreed return time with the included components. Contact Party Pop promptly if delivery, access, or return arrangements need to change.",
+        "Delivery is limited to the service areas and postal codes shown on the website. Your booking confirmation states the rental dates and selected delivery or delivery-with-setup option. You are responsible for providing an accurate address and arranging access. Return the rented items by the agreed return time with the included components. Contact Party Pop promptly if delivery, access, or return arrangements need to change.",
       ],
       [
         "Cancellation and rescheduling",
@@ -43,7 +43,7 @@ const policyDrafts = {
       ],
       [
         "How information is used",
-        "Information is used to create and secure accounts, verify contact details, show theme availability, manage bookings and payments, arrange delivery and returns, respond to support requests, protect the service, and meet applicable legal obligations. Browser geolocation is optional; you can enter an address and select a map location manually.",
+        "Information is used to create and secure accounts, verify contact details, show theme availability, manage bookings and payments, arrange delivery and returns, respond to support requests, protect the service, and meet applicable legal obligations. Checkout records one delivery-location snapshot for the order; you can capture it with browser geolocation or manually select a map pin. Your location is not tracked in the background.",
       ],
       [
         "Service providers and payments",

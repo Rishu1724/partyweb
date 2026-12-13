@@ -27,6 +27,7 @@ import {
   DEFAULT_SERVICEABLE_POSTAL_CODES,
   isServiceablePostalCode,
 } from "../utils/serviceAreas.js";
+import { deliveryLocationSchema } from "../utils/deliveryLocation.js";
 
 const router = Router();
 
@@ -34,6 +35,7 @@ const bookingSchema = z.object({
   themeId: z.string().refine(isValidDocumentId),
   packageId: z.string().refine(isValidDocumentId),
   addressId: z.string().refine(isValidDocumentId),
+  deliveryLocation: deliveryLocationSchema,
   bookingConfirmed: z.literal(true),
   rental: z.object({
     startDate: z.string().date(),
@@ -41,7 +43,7 @@ const bookingSchema = z.object({
     deliveryDate: z.string().date(),
     deliveryTime: z.string().max(40).optional().default(""),
     guests: z.coerce.number().int().min(1).max(200),
-    service: z.enum(["delivery", "setup", "pickup"]),
+    service: z.enum(["delivery", "setup"]),
   }),
 });
 
@@ -231,8 +233,7 @@ router.post("/bookings", requireCustomer, requireCheckoutReady, async (req, res,
     reservedProps = await reservePackageProps(theme, pkg, dateKeys);
     const days = dateKeys.length;
     const rentalCharge = pkg.rentalPrice * days;
-    const deliveryCharge =
-      input.rental.service === "pickup" ? 0 : (settings?.deliveryCharge ?? 100);
+    const deliveryCharge = settings?.deliveryCharge ?? 100;
     const setupCharge = input.rental.service === "setup" ? (settings?.setupCharge ?? 500) : 0;
     const charges = {
       rental: rentalCharge,
@@ -251,6 +252,8 @@ router.post("/bookings", requireCustomer, requireCheckoutReady, async (req, res,
       phone: phoneDigits(req.customer.phone),
       email: req.customer.email,
       whatsAppNumber: req.customer.whatsAppNumber || "",
+      alternateContact: req.customer.alternateContact || "",
+      preferredCommunication: req.customer.preferredCommunication || "whatsapp",
     };
     const booking = await Booking.create({
       bookingNumber: makeBookingNumber(),
@@ -271,8 +274,8 @@ router.post("/bookings", requireCustomer, requireCheckoutReady, async (req, res,
         instructions: savedAddress.deliveryInstructions || "",
       },
       location: {
-        latitude: savedAddress.latitude,
-        longitude: savedAddress.longitude,
+        ...input.deliveryLocation,
+        capturedAt: new Date(),
       },
       rental: {
         ...input.rental,
