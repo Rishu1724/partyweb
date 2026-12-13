@@ -4,7 +4,7 @@ const policyDrafts = {
   terms: {
     title: "Terms and Conditions",
     summary:
-      "Proposed starter terms for Party Pop. Cancellation and refund periods below are suggestions and need business and legal approval.",
+      "The owner has approved the rental cancellation, rescheduling, deposit, and late-return rules below as business policy. Legal and business identity details still require review.",
     sections: [
       [
         "Who provides the service",
@@ -19,12 +19,12 @@ const policyDrafts = {
         "Delivery is limited to the service areas and postal codes shown on the website. Your booking confirmation states the rental dates and selected delivery, setup, or pickup option. You are responsible for providing an accurate address and arranging access. Return the rented items by the agreed return time with the included components. Contact Party Pop promptly if delivery, access, or return arrangements need to change.",
       ],
       [
-        "Cancellation and rescheduling (proposed)",
-        "Suggested starting rule: cancel at least 7 days before delivery for a full refund; cancel 72 hours to 7 days before delivery for a 50% refund of the rental charge; cancellations less than 72 hours before delivery are not refundable for the rental charge. The security deposit remains refundable after return and inspection, subject to the damage rules below. You may request one date change at least 72 hours before delivery, subject to availability; otherwise the cancellation rule applies. If Party Pop cancels and cannot offer an acceptable replacement, all amounts paid are refunded. The owner must approve these periods and confirm how delivery, setup, and payment-provider charges are treated.",
+        "Cancellation and rescheduling",
+        "Cancel at least 7 days before delivery for a full refund of the rental charge. Cancel at least 72 hours but less than 7 days before delivery for a 50% refund of the rental charge. Cancellations less than 72 hours before delivery are not refundable for the rental charge. You may request one date change at least 72 hours before delivery, subject to availability; otherwise the cancellation rule applies. The security deposit remains refundable after return and inspection, subject to the damage rules below. Treatment of delivery, setup, and payment-provider fees, and cancellations initiated by Party Pop, must be confirmed before final publication.",
       ],
       [
-        "Security deposit, damage, and late returns (proposed)",
-        "The deposit amount is shown before payment. After return, Party Pop inspects the items; normal wear and tear is not charged. Any proposed deduction should be limited to documented, reasonable repair or replacement costs and explained to you with supporting details. Suggested deposit-refund target: within 7 business days after inspection, subject to payment-provider processing. A late return may incur the applicable package's extra-day rental price for each additional day, if this rule is approved and disclosed before booking. The owner must confirm inspection, evidence, dispute, and refund procedures before publication.",
+        "Security deposit, damage, and late returns",
+        "The deposit amount is shown before payment. After return, Party Pop inspects the items; normal wear and tear is not charged. Any deduction is limited to documented, reasonable repair or replacement costs and explained to you with supporting details. The deposit refund target is within 7 business days after inspection, subject to payment-provider processing. A late return may incur the applicable package's extra-day rental price for each additional day. Inspection, evidence, and dispute procedures still require review before final publication.",
       ],
       [
         "Customer support and applicable rights",
@@ -63,16 +63,18 @@ const policyDrafts = {
 
 export default function PolicyPage() {
   const { pathname } = useLocation();
-  const policy = pathname === "/privacy" ? policyDrafts.privacy : policyDrafts.terms;
+  const isPrivacyPolicy = pathname === "/privacy";
+  const policy = isPrivacyPolicy ? policyDrafts.privacy : policyDrafts.terms;
   return (
     <main className="policy-page">
-      <p className="auth-eyebrow">PARTY POP · REVIEW DRAFT</p>
+      <p className="auth-eyebrow">
+        {isPrivacyPolicy ? "PARTY POP · REVIEW DRAFT" : "PARTY POP · BUSINESS-APPROVED DRAFT"}
+      </p>
       <h1>{policy.title}</h1>
       <div className="policy-draft-notice" role="note">
-        {policy.summary} These drafts are not legal advice or approved business policy. Registration
-        remains disabled until both policies are reviewed and approved, the owner confirms the
-        business details, and the server is configured to enable sign-up. The owner must then set{" "}
-        <code>POLICIES_FINALIZED=true</code>.
+        {policy.summary} This page is not legal advice. Registration remains disabled until both
+        policies and the business identity are reviewed and approved, then the server is configured
+        to enable sign-up with <code>POLICIES_FINALIZED=true</code>.
       </div>
       {policy.sections.map(([title, body]) => (
         <section key={title}>
