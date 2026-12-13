@@ -90,6 +90,10 @@ app.use("/api/webhooks/razorpay", express.raw({ type: "application/json", limit:
 app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 app.use(requireSameOrigin);
+app.use("/api", (_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
 app.use(
   "/api",
   rateLimit({

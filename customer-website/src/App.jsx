@@ -375,7 +375,9 @@ function ThemesPage() {
         </div>
       ) : (
         <div className="empty-state">
-          No themes match that search. Try another name or category.
+          {themes.length === 0
+            ? "No themes have been published yet. Please check back soon."
+            : "No themes match that search. Try another name or category."}
         </div>
       )}
     </main>
