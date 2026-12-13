@@ -35,7 +35,7 @@ const policyDrafts = {
   privacy: {
     title: "Privacy Policy",
     summary:
-      "Proposed starter privacy notice based on current website features. The owner must confirm the contact and retention details before approval.",
+      "The owner has approved these data-use and retention practices as business policy. Provider locations, the responsible legal entity, and any required legal disclosures still need review.",
     sections: [
       [
         "Information this website uses",
@@ -55,7 +55,7 @@ const policyDrafts = {
       ],
       [
         "Retention, requests, and contact",
-        "Suggested approach: keep account information while the account is active and retain booking, payment, security, and complaint records only as long as reasonably needed for service, accounting, dispute handling, and legal obligations; then delete or de-identify them where appropriate. Customers may submit privacy questions or requests through the support contact shown on the website or the account complaint option. The owner must confirm retention periods, account-deletion handling, the responsible legal entity, and privacy-request procedures before approval.",
+        "Keep account information while the account is active. Retain booking, payment, security, and complaint records only as long as reasonably needed for service, accounting, dispute handling, and legal obligations; then delete or de-identify them where appropriate. Customers may submit privacy questions or requests through the support contact shown on the website or the account complaint option. Exact retention periods, account-deletion handling, the responsible legal entity, and privacy-request procedures still need review before launch.",
       ],
     ],
   },
@@ -67,14 +67,12 @@ export default function PolicyPage() {
   const policy = isPrivacyPolicy ? policyDrafts.privacy : policyDrafts.terms;
   return (
     <main className="policy-page">
-      <p className="auth-eyebrow">
-        {isPrivacyPolicy ? "PARTY POP · REVIEW DRAFT" : "PARTY POP · BUSINESS-APPROVED DRAFT"}
-      </p>
+      <p className="auth-eyebrow">PARTY POP · BUSINESS-APPROVED DRAFT</p>
       <h1>{policy.title}</h1>
       <div className="policy-draft-notice" role="note">
-        {policy.summary} This page is not legal advice. Registration remains disabled until both
-        policies and the business identity are reviewed and approved, then the server is configured
-        to enable sign-up with <code>POLICIES_FINALIZED=true</code>.
+        {policy.summary} Business approval does not replace legal review. Registration remains
+        disabled until both policies and the business identity are reviewed and approved, then the
+        server is configured to enable sign-up with <code>POLICIES_FINALIZED=true</code>.
       </div>
       {policy.sections.map(([title, body]) => (
         <section key={title}>
