@@ -172,7 +172,8 @@ export default function ThemeManagement() {
     setError("");
     setNotice("");
     try {
-      const payload = toPayload(form);
+      const publish = event.nativeEvent.submitter?.value === "publish";
+      const payload = toPayload({ ...form, active: publish || form.active });
       const saved =
         selectedId && selectedId !== "new"
           ? await api.updateTheme(selectedId, payload)
@@ -221,8 +222,16 @@ export default function ThemeManagement() {
     setError("");
     try {
       const updated = await api.uploadThemeImage(selectedId, file, cover);
-      setForm(toForm(updated));
-      await loadThemes(selectedId);
+      const uploadedGalleryImage = updated.gallery?.[updated.gallery.length - 1];
+      setForm((current) => ({
+        ...current,
+        coverImage: cover ? updated.coverImage : current.coverImage,
+        gallery:
+          !cover && uploadedGalleryImage
+            ? [...splitLines(current.gallery), uploadedGalleryImage].join("\n")
+            : current.gallery,
+      }));
+      setThemes((current) => current.map((theme) => (theme._id === selectedId ? updated : theme)));
       setNotice(cover ? "Cover image uploaded." : "Gallery image uploaded.");
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Image could not be uploaded.");
@@ -277,6 +286,14 @@ export default function ThemeManagement() {
                   ? themes.find((theme) => theme._id === selectedId)?.themeId
                   : "Custom themes get an ID when saved."}
               </p>
+              {isEditing && (
+                <span
+                  className={form.active ? "publication-status is-published" : "publication-status"}
+                  role="status"
+                >
+                  {form.active ? "Visible in customer catalogue" : "Draft · hidden from customers"}
+                </span>
+              )}
             </div>
             {isEditing && (
               <button type="button" className="archive-button" onClick={archive} disabled={busy}>
@@ -523,6 +540,17 @@ export default function ThemeManagement() {
                   />
                 </label>
               </>
+            )}
+            {isEditing && canPublish && !form.active && (
+              <button
+                className="publish-button"
+                type="submit"
+                name="action"
+                value="publish"
+                disabled={busy}
+              >
+                Publish to customer site
+              </button>
             )}
             <button className="primary-button" disabled={busy}>
               <Save size={14} /> {busy ? "Saving…" : "Save theme"}

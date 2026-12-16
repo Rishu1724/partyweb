@@ -2835,9 +2835,7 @@ body {
 }
 
 .customer-auth-page {
-  background:
-    radial-gradient(ellipse at 12% 18%, rgb(188 101 72 / 7%), transparent 32%),
-    #f3f0e9;
+  background: radial-gradient(ellipse at 12% 18%, rgb(188 101 72 / 7%), transparent 32%), #f3f0e9;
 }
 
 .customer-auth-card {
@@ -3909,5 +3907,99 @@ body {
   .marketplace-theme-grid .card-link {
     animation: none;
     transition: none;
+  }
+}
+
+.christmas-band {
+  overflow: hidden;
+  border-bottom: 1px solid #d5e5d7;
+  background:
+    radial-gradient(circle at 12px 8px, rgb(255 255 255 / 28%) 0 1px, transparent 2px) 0 0 / 32px
+      26px,
+    linear-gradient(100deg, #123f2c, #1d6842 48%, #123f2c);
+}
+
+.christmas-ribbon {
+  position: relative;
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  overflow: hidden;
+}
+
+.christmas-ribbon-copy {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #fff;
+  font-size: 11px;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 24%);
+}
+
+.christmas-ribbon-copy svg {
+  flex: 0 0 auto;
+  color: var(--market-yellow);
+}
+
+.christmas-ribbon-copy strong {
+  color: var(--market-yellow);
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.christmas-ribbon-track {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.christmas-runner {
+  position: absolute;
+  top: 5px;
+  left: -76px;
+  font-size: 25px;
+  white-space: nowrap;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 25%));
+  animation:
+    christmas-santa-run 16s linear infinite,
+    christmas-santa-bob 420ms ease-in-out infinite alternate;
+}
+
+@keyframes christmas-santa-run {
+  to {
+    left: calc(100% + 24px);
+  }
+}
+
+@keyframes christmas-santa-bob {
+  to {
+    transform: translateY(-3px) rotate(2deg);
+  }
+}
+
+@media (max-width: 680px) {
+  .christmas-ribbon {
+    min-height: 38px;
+  }
+
+  .christmas-ribbon-copy {
+    gap: 5px;
+    font-size: 9px;
+  }
+
+  .christmas-runner {
+    top: 6px;
+    font-size: 21px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .christmas-runner {
+    right: 12px;
+    left: auto;
+    animation: none;
   }
 }

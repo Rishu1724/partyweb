@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { LogOut, MapPin, ShieldCheck, Trash2 } from "lucide-react";
 import { useCustomerAuth } from "../context/customerAuthContext.js";
 import {
@@ -40,6 +40,14 @@ function AccountSection({ id, title, children }) {
 export default function CustomerAccountPage() {
   const { customer, loading, logout, setCustomer } = useCustomerAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedReturn = searchParams.get("next");
+  const returnTo =
+    requestedReturn?.startsWith("/") &&
+    !requestedReturn.startsWith("//") &&
+    !requestedReturn.includes("\\")
+      ? requestedReturn
+      : "";
   const [profile, setProfile] = useState(null);
   const [addresses, setAddresses] = useState([]);
   const [bookings, setBookings] = useState([]);
@@ -165,6 +173,10 @@ export default function CustomerAccountPage() {
       };
       if (editingAddressId) await updateCustomerAddress(editingAddressId, payload);
       else await addCustomerAddress(payload);
+      if (returnTo) {
+        navigate(returnTo);
+        return;
+      }
       resetAddress();
       await load();
       setNotice("Delivery address saved.");
@@ -484,6 +496,12 @@ export default function CustomerAccountPage() {
                   <span>Refund: ₹{(item.deposit?.refundAmount || 0).toLocaleString("en-IN")}</span>
                 </div>
                 <Link to={`/booking/${item.id}`}>View booking</Link>
+                {item.status === "Payment Pending" &&
+                  ["Not Submitted", "Rejected"].includes(item.paymentStatus) && (
+                    <Link to={`/checkout?booking=${encodeURIComponent(item.id)}`}>
+                      Continue to payment
+                    </Link>
+                  )}
               </article>
             ))}
           </div>

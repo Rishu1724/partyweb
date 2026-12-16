@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { CheckCircle2, Clock3, MessageCircle } from "lucide-react";
+import { ArrowRight, CheckCircle2, Clock3, MessageCircle } from "lucide-react";
 import { getBooking, getPublicSettings } from "../services/api.js";
 
 const stages = [
@@ -18,6 +18,14 @@ const stages = [
   "Deposit Refunded",
   "Completed",
 ];
+
+function formatBookingDate(value) {
+  return value
+    ? new Date(value).toLocaleDateString("en-IN", {
+        dateStyle: "long",
+      })
+    : "Not set";
+}
 
 export default function BookingPage() {
   const { id } = useParams();
@@ -58,12 +66,14 @@ export default function BookingPage() {
           </div>
           <h2>{booking.theme?.name || "Your party rental"}</h2>
           <p>
-            {booking.rental?.startDate
-              ? new Date(booking.rental.startDate).toLocaleDateString("en-IN", {
-                  dateStyle: "long",
-                })
-              : ""}{" "}
-            · {booking.rental?.days || 1} rental day(s)
+            {formatBookingDate(booking.rental?.startDate)} –{" "}
+            {formatBookingDate(booking.rental?.endDate)} · {booking.rental?.days || 1} rental day(s)
+          </p>
+          <p className="booking-schedule">
+            Delivery: {formatBookingDate(booking.rental?.deliveryDate)} ·{" "}
+            {booking.rental?.deliveryTime || "Time to be confirmed"} ·{" "}
+            {booking.rental?.service === "setup" ? "Delivery + setup" : "Delivery"}
+            {booking.rental?.guests ? ` · ${booking.rental.guests} guests` : ""}
           </p>
           <div className="progress-list">
             {stages
@@ -85,6 +95,15 @@ export default function BookingPage() {
           <p className="payment-status">
             Payment status: <strong>{booking.paymentStatus}</strong>
           </p>
+          {booking.status === "Payment Pending" &&
+            ["Not Submitted", "Rejected"].includes(booking.paymentStatus) && (
+              <Link
+                className="button button-dark button-wide"
+                to={`/checkout?booking=${encodeURIComponent(booking._id)}`}
+              >
+                Continue to payment <ArrowRight size={17} />
+              </Link>
+            )}
           <p className="tracking-note">We'll contact you on WhatsApp as your booking progresses.</p>
           {settings.businessPhone && (
             <a

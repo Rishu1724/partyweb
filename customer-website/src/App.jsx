@@ -20,6 +20,7 @@ import {
   Pause,
   Play,
   Search,
+  Snowflake,
   Sparkles,
   UserRound,
 } from "lucide-react";
@@ -34,8 +35,6 @@ import {
   LoginPage,
   RegisterPage,
   ResetPasswordPage,
-  VerifyEmailPage,
-  VerifyMobilePage,
 } from "./pages/CustomerAuthPages.jsx";
 import CustomerAccountPage from "./pages/CustomerAccountPage.jsx";
 import PolicyPage from "./pages/PolicyPage.jsx";
@@ -115,7 +114,12 @@ function CustomerRoute({ children, requireProfile = false }) {
     return <Navigate to={`/login?next=${next}`} replace />;
   }
   if (requireProfile && !customer.profileCompleted)
-    return <Navigate to="/complete-profile" replace />;
+    return (
+      <Navigate
+        to={`/complete-profile?next=${encodeURIComponent(`${location.pathname}${location.search}`)}`}
+        replace
+      />
+    );
   return children;
 }
 
@@ -209,6 +213,24 @@ function HighlightsBanner() {
   );
 }
 
+function ChristmasRibbon() {
+  return (
+    <aside className="christmas-band" aria-label="Christmas at Party Pop">
+      <div className="market-shell christmas-ribbon">
+        <span className="christmas-ribbon-copy">
+          <Snowflake size={15} aria-hidden="true" />
+          <span>
+            <strong>Season of magic</strong> · Make Christmas a little more memorable
+          </span>
+        </span>
+        <span className="christmas-ribbon-track" aria-hidden="true">
+          <span className="christmas-runner">🎅 🛷 🎁</span>
+        </span>
+      </div>
+    </aside>
+  );
+}
+
 function HomePage({ searchQuery, onSearchChange }) {
   const [themes, setThemes] = useState([]);
   const [error, setError] = useState("");
@@ -227,12 +249,7 @@ function HomePage({ searchQuery, onSearchChange }) {
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const filteredThemes = themes
     .filter((theme) => {
-      const searchableText = [
-        theme.name,
-        theme.category,
-        theme.tagline,
-        theme.description,
-      ]
+      const searchableText = [theme.name, theme.category, theme.tagline, theme.description]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
@@ -272,9 +289,7 @@ function HomePage({ searchQuery, onSearchChange }) {
             <button
               type="button"
               key={occasion}
-              className={
-                occasionFilter === occasion ? "occasion-option active" : "occasion-option"
-              }
+              className={occasionFilter === occasion ? "occasion-option active" : "occasion-option"}
               aria-pressed={occasionFilter === occasion}
               onClick={() => setOccasionFilter(occasionFilter === occasion ? "all" : occasion)}
             >
@@ -331,126 +346,29 @@ function HomePage({ searchQuery, onSearchChange }) {
           </div>
         ) : (
           <div className="marketplace-message">
-            <p>No themes match those filters.</p>
-            <button
-              type="button"
-              className="market-clear"
-              onClick={() => {
-                onSearchChange("");
-                setOccasionFilter("all");
-                setSortOrder("recommended");
-              }}
-            >
-              Clear filters
-            </button>
+            {themes.length === 0 ? (
+              <p>
+                No celebration themes are published just yet. Check back soon for something special.
+              </p>
+            ) : (
+              <>
+                <p>No themes match those filters.</p>
+                <button
+                  type="button"
+                  className="market-clear"
+                  onClick={() => {
+                    onSearchChange("");
+                    setOccasionFilter("all");
+                    setSortOrder("recommended");
+                  }}
+                >
+                  Clear filters
+                </button>
+              </>
+            )}
           </div>
         )}
       </section>
-    </main>
-  );
-}
-
-function ThemesPage({ searchQuery, onSearchChange }) {
-  const [themes, setThemes] = useState([]);
-  const [category, setCategory] = useState("All themes");
-  const [budget, setBudget] = useState("any");
-  const [guestCapacity, setGuestCapacity] = useState("any");
-  const [popularOnly, setPopularOnly] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    getThemes()
-      .then(setThemes)
-      .catch(() => setError("Themes are temporarily unavailable. Please try again."));
-  }, []);
-  const categories = ["All themes", ...new Set(themes.map((t) => t.category).filter(Boolean))];
-  const filtered = themes.filter(
-    (theme) =>
-      [theme.name, theme.category, theme.tagline, theme.description]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase()
-        .includes(searchQuery.trim().toLowerCase()) &&
-      (category === "All themes" || theme.category === category) &&
-      (budget === "any" || (theme.packages?.[0]?.rentalPrice || 0) <= Number(budget)) &&
-      (guestCapacity === "any" || theme.guestCapacity >= Number(guestCapacity)) &&
-      (!popularOnly || theme.featured),
-  );
-  return (
-    <main className="catalog-page">
-      <div className="catalog-hero">
-        <div className="eyebrow">THE PARTY STARTS HERE</div>
-        <h1>
-          Find your <em>kind</em>
-          <br />
-          of celebration.
-        </h1>
-        <p>Thoughtful themes and beautiful details, ready for your next big moment.</p>
-      </div>
-      <div className="catalog-tools">
-        <input
-          aria-label="Search themes"
-          placeholder="Search themes..."
-          value={searchQuery}
-          onChange={(event) => onSearchChange(event.target.value)}
-        />
-        <div className="filter-pills">
-          {categories.map((name) => (
-            <button
-              key={name}
-              onClick={() => setCategory(name)}
-              className={category === name ? "filter-pill active" : "filter-pill"}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-        <select
-          aria-label="Filter by maximum budget"
-          className="catalog-select"
-          value={budget}
-          onChange={(e) => setBudget(e.target.value)}
-        >
-          <option value="any">Any budget</option>
-          <option value="1000">Up to ₹1,000</option>
-          <option value="1500">Up to ₹1,500</option>
-          <option value="2000">Up to ₹2,000</option>
-          <option value="3000">Up to ₹3,000</option>
-        </select>
-        <select
-          aria-label="Filter by guest capacity"
-          className="catalog-select"
-          value={guestCapacity}
-          onChange={(e) => setGuestCapacity(e.target.value)}
-        >
-          <option value="any">Any guest count</option>
-          <option value="5">5+ guests</option>
-          <option value="8">8+ guests</option>
-          <option value="20">20+ guests</option>
-        </select>
-        <label className="popular-filter">
-          <input
-            type="checkbox"
-            checked={popularOnly}
-            onChange={(e) => setPopularOnly(e.target.checked)}
-          />{" "}
-          Popular themes
-        </label>
-      </div>
-      {error ? (
-        <div className="notice">{error}</div>
-      ) : filtered.length ? (
-        <div className="theme-grid catalog-grid">
-          {filtered.map((theme) => (
-            <ThemeCard key={theme._id} theme={theme} />
-          ))}
-        </div>
-      ) : (
-        <div className="empty-state">
-          {themes.length === 0
-            ? "No themes have been published yet. Please check back soon."
-            : "No themes match that search. Try another name or category."}
-        </div>
-      )}
     </main>
   );
 }
@@ -682,6 +600,7 @@ function AppContent() {
   return (
     <>
       <Header searchQuery={searchQuery} onSearchChange={setSearchQuery} />
+      <ChristmasRibbon />
       <Routes>
         <Route
           path="/"
@@ -689,13 +608,13 @@ function AppContent() {
         />
         <Route
           path="/themes"
-          element={<ThemesPage searchQuery={searchQuery} onSearchChange={setSearchQuery} />}
+          element={<HomePage searchQuery={searchQuery} onSearchChange={setSearchQuery} />}
         />
         <Route path="/themes/:id" element={<ThemePage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/verify-mobile" element={<VerifyMobilePage />} />
-        <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route path="/verify-mobile" element={<Navigate to="/account" replace />} />
+        <Route path="/verify-email" element={<Navigate to="/account" replace />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/complete-profile" element={<CompleteProfilePage />} />

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, CheckCircle2, ShieldCheck } from "lucide-react";
 import {
   createPaymentOrder,
   getCustomerAddresses,
+  getBooking,
   getPublicSettings,
   getTheme,
   submitBooking,
@@ -33,7 +34,12 @@ function loadRazorpayCheckout() {
 
 export default function CheckoutPage() {
   const [params] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
+  const bookingId = params.get("booking");
+  const themeId = params.get("theme");
+  const packageId = params.get("package");
+  const addressManagementUrl = `/account?next=${encodeURIComponent(`${location.pathname}${location.search}`)}#addresses`;
   const [theme, setTheme] = useState(null);
   const [settings, setSettings] = useState({});
   const [error, setError] = useState("");
@@ -55,6 +61,26 @@ export default function CheckoutPage() {
   });
 
   useEffect(() => {
+    if (bookingId) {
+      getBooking(bookingId)
+        .then((existingBooking) => {
+          if (
+            existingBooking.status !== "Payment Pending" ||
+            !["Not Submitted", "Rejected"].includes(existingBooking.paymentStatus)
+          ) {
+            navigate(`/booking/${existingBooking._id}`, { replace: true });
+            return;
+          }
+          setBooking(existingBooking);
+          setTheme(existingBooking.theme);
+          setStep(2);
+        })
+        .catch((requestError) =>
+          setError(requestError.response?.data?.message || "This booking could not be loaded."),
+        );
+      return;
+    }
+
     getPublicSettings()
       .then(setSettings)
       .catch(() => setError("Payment and business details could not be loaded."));
@@ -67,17 +93,15 @@ export default function CheckoutPage() {
         );
       })
       .catch(() => setError("Your saved delivery addresses could not be loaded."));
-    const themeId = params.get("theme");
     if (themeId)
       getTheme(themeId)
         .then(setTheme)
         .catch(() => setError("The selected theme could not be loaded."));
-  }, [params]);
+  }, [bookingId, themeId, navigate]);
 
   const selectedPackage = useMemo(
-    () =>
-      theme?.packages?.find((item) => item._id === params.get("package")) || theme?.packages?.[0],
-    [theme, params],
+    () => theme?.packages?.find((item) => item._id === packageId) || theme?.packages?.[0],
+    [theme, packageId],
   );
   const selectedAddress = addresses.find((item) => item.id === addressId);
   const days =
@@ -204,7 +228,7 @@ export default function CheckoutPage() {
     }
   }
 
-  if (!params.get("theme"))
+  if (!bookingId && !themeId)
     return (
       <main className="checkout-wrap">
         <div className="empty-state">
@@ -311,10 +335,10 @@ export default function CheckoutPage() {
                 ) : (
                   <div className="notice">
                     No saved addresses yet. Add one in your{" "}
-                    <Link to="/account#addresses">account</Link> before booking.
+                    <Link to={addressManagementUrl}>account</Link> before booking.
                   </div>
                 )}
-                <Link className="button button-outline" to="/account#addresses">
+                <Link className="button button-outline" to={addressManagementUrl}>
                   Manage delivery addresses
                 </Link>
               </section>
@@ -362,7 +386,7 @@ export default function CheckoutPage() {
                     />
                   </label>
                   <label>
-                    Preferred time
+                    Preferred delivery time (optional)
                     <select name="deliveryTime" value={rental.deliveryTime} onChange={changeRental}>
                       <option value="">Select a time</option>
                       <option>9 AM – 12 PM</option>
@@ -475,7 +499,7 @@ export default function CheckoutPage() {
             <img src={theme.coverImage} alt="" />
             <div>
               <strong>{theme.name}</strong>
-              <span>{selectedPackage?.name}</span>
+              <span>{booking?.packageName || selectedPackage?.name}</span>
             </div>
           </div>
           <div className="summary-line">

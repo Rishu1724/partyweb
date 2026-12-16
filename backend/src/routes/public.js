@@ -494,6 +494,7 @@ router.get("/bookings/:id", requireCustomer, async (req, res, next) => {
       customer: { name: booking.customer.name },
       bookingNumber: booking.bookingNumber,
       theme: booking.theme,
+      packageName: booking.packageName,
       rental: booking.rental,
       status: booking.status,
       paymentStatus: booking.paymentStatus,

@@ -356,9 +356,19 @@ function BookingDetails({ id, onClose, refresh }) {
               </b>
             </div>
             <div className="detail-pair">
-              <span>Service</span>
+              <span>Delivery</span>
               <b>
-                {booking.rental.service} · {booking.rental.guests} guests
+                {booking.rental.deliveryDate
+                  ? new Date(booking.rental.deliveryDate).toLocaleDateString("en-IN")
+                  : "Not scheduled"}{" "}
+                · {booking.rental.deliveryTime || "Time to be confirmed"}
+              </b>
+            </div>
+            <div className="detail-pair">
+              <span>Service / guests</span>
+              <b>
+                {booking.rental.service === "setup" ? "Delivery + setup" : "Delivery"} ·{" "}
+                {booking.rental.guests} guests
               </b>
             </div>
             <h3>Payment & deposit</h3>

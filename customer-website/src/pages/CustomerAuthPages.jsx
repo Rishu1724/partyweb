@@ -36,6 +36,12 @@ function ErrorMessage({ children }) {
   ) : null;
 }
 
+function safeNextPath(value, fallback = "/account") {
+  return value?.startsWith("/") && !value.startsWith("//") && !value.includes("\\")
+    ? value
+    : fallback;
+}
+
 export function RegisterPage() {
   const [values, setValues] = useState({
     fullName: "",
@@ -49,9 +55,11 @@ export function RegisterPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const { customer, register } = useCustomerAuth();
+  const [params] = useSearchParams();
   const navigate = useNavigate();
+  const next = safeNextPath(params.get("next"));
 
-  if (customer) return <Navigate to="/account" replace />;
+  if (customer) return <Navigate to={next} replace />;
   function change(event) {
     const { name, value, checked, type } = event.target;
     setValues((current) => ({ ...current, [name]: type === "checkbox" ? checked : value }));
@@ -66,7 +74,7 @@ export function RegisterPage() {
     setBusy(true);
     try {
       await register(values);
-      navigate("/account");
+      navigate(next, { replace: true });
     } catch (requestError) {
       setError(
         requestError.response?.data?.message || "Registration could not be completed. Try again.",
@@ -79,7 +87,7 @@ export function RegisterPage() {
   return (
     <AuthShell
       title="Create your account"
-      description="Create an account to manage your details and book your celebration."
+      description="Create an account to manage your details and book your celebration. Email and mobile verification are paused for now."
     >
       <form className="customer-auth-form" onSubmit={submit}>
         <label>
@@ -174,7 +182,7 @@ export function RegisterPage() {
         </button>
       </form>
       <p className="auth-footer">
-        Already registered? <Link to="/login">Sign in</Link>
+        Already registered? <Link to={`/login?next=${encodeURIComponent(next)}`}>Sign in</Link>
       </p>
     </AuthShell>
   );
@@ -187,18 +195,16 @@ export function LoginPage() {
   const { customer, login } = useCustomerAuth();
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const next = safeNextPath(params.get("next"));
 
-  if (customer) return <Navigate to="/account" replace />;
+  if (customer) return <Navigate to={next} replace />;
   async function submit(event) {
     event.preventDefault();
     setError("");
     setBusy(true);
     try {
       await login(values);
-      const next = params.get("next");
-      navigate(next?.startsWith("/") && !next.startsWith("//") ? next : "/account", {
-        replace: true,
-      });
+      navigate(next, { replace: true });
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Sign in could not be completed.");
     } finally {
@@ -206,7 +212,10 @@ export function LoginPage() {
     }
   }
   return (
-    <AuthShell title="Welcome back" description="Sign in to manage your details and bookings.">
+    <AuthShell
+      title="Welcome back"
+      description="Sign in to manage your details and bookings. Email and mobile verification are paused for now."
+    >
       <form className="customer-auth-form" onSubmit={submit}>
         <label>
           Email or mobile number
@@ -236,7 +245,7 @@ export function LoginPage() {
         <Link to="/forgot-password">Forgot your password?</Link>
       </p>
       <p className="auth-footer">
-        New here? <Link to="/register">Create an account</Link>
+        New here? <Link to={`/register?next=${encodeURIComponent(next)}`}>Create an account</Link>
       </p>
     </AuthShell>
   );
@@ -509,12 +518,17 @@ export function ResetPasswordPage() {
 
 export function CompleteProfilePage() {
   const { customer, loading } = useCustomerAuth();
+  const [params] = useSearchParams();
+  const next = safeNextPath(params.get("next"), "/account#addresses");
   if (loading) return <main className="loading-state">Loading your account…</main>;
-  if (!customer) return <Navigate to="/login?next=%2Fcomplete-profile" replace />;
-  return <CompleteProfileForm key={customer.id} customer={customer} />;
+  if (!customer) {
+    const profilePath = `/complete-profile?next=${encodeURIComponent(next)}`;
+    return <Navigate to={`/login?next=${encodeURIComponent(profilePath)}`} replace />;
+  }
+  return <CompleteProfileForm key={customer.id} customer={customer} returnTo={next} />;
 }
 
-function CompleteProfileForm({ customer }) {
+function CompleteProfileForm({ customer, returnTo }) {
   const { setCustomer } = useCustomerAuth();
   const navigate = useNavigate();
   const [error, setError] = useState("");
@@ -535,7 +549,7 @@ function CompleteProfileForm({ customer }) {
     try {
       const response = await updateCustomerProfile(values);
       setCustomer(response.customer);
-      navigate("/account#addresses", { replace: true });
+      navigate(returnTo, { replace: true });
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Profile could not be saved.");
     } finally {
