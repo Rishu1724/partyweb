@@ -1,8 +1,10 @@
 import { Link } from "react-router-dom";
-import { ArrowUpRight, Users } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
 export default function ThemeCard({ theme }) {
   const pkg = theme.packages?.[0];
+  const unavailable = theme.availabilityStatus === "unavailable";
+  const hasPrice = Number.isFinite(pkg?.rentalPrice);
   return (
     <article className="theme-card">
       <Link
@@ -16,7 +18,7 @@ export default function ThemeCard({ theme }) {
           className="theme-image"
           loading="lazy"
         />
-        <span className="theme-category">{theme.category}</span>
+        {theme.category && <span className="theme-category">{theme.category}</span>}
         {theme.availabilityStatus === "unavailable" && (
           <span className="theme-unavailable">Temporarily unavailable</span>
         )}
@@ -24,20 +26,28 @@ export default function ThemeCard({ theme }) {
       <div className="theme-card-body">
         <div className="theme-card-title">
           <h3>{theme.name}</h3>
-          <span className="arrow-circle">
-            <ArrowUpRight size={17} />
+          <span className="arrow-circle" aria-hidden="true">
+            <ArrowRight size={16} />
           </span>
         </div>
-        <p>{theme.tagline || theme.description}</p>
         <div className="theme-card-meta">
-          <span>
-            <Users size={15} /> Up to {theme.guestCapacity} guests
-          </span>
-          <strong>From ₹{pkg?.rentalPrice?.toLocaleString("en-IN") || "—"}</strong>
+          <span>Rental price</span>
+          <strong>
+            {hasPrice ? `₹${pkg.rentalPrice.toLocaleString("en-IN")}` : "Price unavailable"}
+          </strong>
         </div>
-        <Link className="card-link" to={`/themes/${theme._id}`}>
-          Explore theme <span aria-hidden="true">→</span>
-        </Link>
+        {unavailable ? (
+          <button type="button" className="card-link button-disabled" disabled>
+            Currently unavailable
+          </button>
+        ) : (
+          <Link
+            className="card-link"
+            to={hasPrice ? `/checkout?theme=${theme._id}` : `/themes/${theme._id}`}
+          >
+            {hasPrice ? "Rent now" : "View details"} <ArrowRight size={16} />
+          </Link>
+        )}
       </div>
     </article>
   );

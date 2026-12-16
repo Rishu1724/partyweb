@@ -1,10 +1,31 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
-import { ArrowDown, ArrowRight, Check, ChevronDown, Menu, X } from "lucide-react";
+import {
+  Link,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
+import {
+  ArrowRight,
+  Baby,
+  Cake,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  PartyPopper,
+  Pause,
+  Play,
+  Search,
+  Sparkles,
+  UserRound,
+} from "lucide-react";
 import { getPublicSettings, getTheme, getThemeAvailability, getThemes } from "./services/api.js";
 import ThemeCard from "./components/ThemeCard.jsx";
 import WhatsAppButton from "./components/WhatsAppButton.jsx";
-import SeasonalEffects from "./components/SeasonalEffects.jsx";
 import CheckoutPage from "./pages/CheckoutPage.jsx";
 import BookingPage from "./pages/BookingPage.jsx";
 import {
@@ -21,9 +42,6 @@ import PolicyPage from "./pages/PolicyPage.jsx";
 import { CustomerAuthProvider } from "./context/CustomerAuthContext.jsx";
 import { useCustomerAuth } from "./context/customerAuthContext.js";
 
-const heroImage =
-  "https://images.unsplash.com/photo-1530103862676-de8c9de42e18?auto=format&fit=crop&w=2000&q=85";
-
 function useSettings() {
   const [settings, setSettings] = useState({});
   useEffect(() => {
@@ -34,43 +52,40 @@ function useSettings() {
   return settings;
 }
 
-function Header() {
-  const [open, setOpen] = useState(false);
+function Header({ searchQuery, onSearchChange }) {
   const { customer } = useCustomerAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  function submitSearch(event) {
+    event.preventDefault();
+    if (!["/", "/themes"].includes(location.pathname)) navigate("/");
+  }
+
   return (
-    <header className="site-header">
-      <Link to="/" className="brand">
+    <header className="site-header marketplace-header">
+      <Link to="/" className="brand marketplace-brand" aria-label="Party Pop home">
         <span className="brand-mark">p.</span>
         <span>
           party pop<small>CELEBRATIONS, MADE EASY</small>
         </span>
       </Link>
-      <button
-        className="mobile-menu"
-        onClick={() => setOpen(!open)}
-        aria-label={open ? "Close menu" : "Open menu"}
-        aria-expanded={open}
-        aria-controls="primary-navigation"
-      >
-        {open ? <X /> : <Menu />}
-      </button>
-      <nav id="primary-navigation" className={open ? "main-nav nav-open" : "main-nav"}>
-        <Link to="/themes" onClick={() => setOpen(false)}>
-          Explore themes
-        </Link>
-        <a href="/#how-it-works" onClick={() => setOpen(false)}>
-          How it works
-        </a>
-        <a href="/#faq" onClick={() => setOpen(false)}>
-          FAQs
-        </a>
-        <Link to={customer ? "/account" : "/login"} onClick={() => setOpen(false)}>
-          {customer ? "My account" : "Sign in"}
-        </Link>
-        <Link to="/themes" className="button button-dark nav-cta" onClick={() => setOpen(false)}>
-          Find your party <ArrowRight size={16} />
-        </Link>
-      </nav>
+      <form className="marketplace-search" role="search" onSubmit={submitSearch}>
+        <input
+          type="search"
+          aria-label="Search themes"
+          placeholder="Search for a celebration theme"
+          value={searchQuery}
+          onChange={(event) => onSearchChange(event.target.value)}
+        />
+        <button type="submit" aria-label="Search themes">
+          <Search size={20} />
+        </button>
+      </form>
+      <Link className="marketplace-account" to={customer ? "/account" : "/login"}>
+        <UserRound size={19} />
+        <span>{customer ? "My account" : "Login"}</span>
+      </Link>
     </header>
   );
 }
@@ -104,186 +119,239 @@ function CustomerRoute({ children, requireProfile = false }) {
   return children;
 }
 
-function HomePage() {
-  const [themes, setThemes] = useState([]);
-  const [error, setError] = useState("");
+const marketplaceHighlights = [
+  {
+    title: "One-of-a-kind themes",
+    description: "Thoughtfully curated for your celebration.",
+  },
+  {
+    title: "No-stress setup options",
+    description: "Choose delivery or delivery with setup.",
+  },
+  {
+    title: "A lighter footprint",
+    description: "Rent the setup. Keep the memories.",
+  },
+];
+
+function OccasionIcon({ occasion }) {
+  const value = occasion.toLowerCase();
+  if (value.includes("birthday")) return <Cake size={23} strokeWidth={1.7} />;
+  if (value.includes("baby")) return <Baby size={23} strokeWidth={1.7} />;
+  if (value.includes("wedding") || value.includes("anniversary"))
+    return <Heart size={23} strokeWidth={1.7} />;
+  if (value.includes("festival") || value.includes("season")) return <Sparkles size={23} />;
+  return <PartyPopper size={23} strokeWidth={1.7} />;
+}
+
+function HighlightsBanner() {
+  const [activeHighlight, setActiveHighlight] = useState(0);
+  const [paused, setPaused] = useState(false);
+
   useEffect(() => {
-    getThemes({ featured: true })
-      .then(setThemes)
-      .catch(() => setError("We couldn't load themes right now. Please try again shortly."));
-  }, []);
+    if (paused) return undefined;
+    const timer = window.setInterval(
+      () => setActiveHighlight((current) => (current + 1) % marketplaceHighlights.length),
+      5000,
+    );
+    return () => window.clearInterval(timer);
+  }, [paused]);
+
+  function moveHighlight(direction) {
+    setActiveHighlight(
+      (current) =>
+        (current + direction + marketplaceHighlights.length) % marketplaceHighlights.length,
+    );
+  }
+
+  const highlight = marketplaceHighlights[activeHighlight];
   return (
-    <>
-      <section className="hero">
-        <div className="hero-copy">
-          <div className="eyebrow">
-            <span className="eyebrow-dot" /> Bengaluru's party rental studio
-          </div>
-          <h1>
-            Make every
-            <br />
-            <em>celebration</em>
-            <br />
-            unforgettable.
-          </h1>
-          <p>
-            Big-night energy, without the big-night waste. Find your theme, rent the details, and
-            make memories that stay.
-          </p>
-          <div className="hero-actions">
-            <Link to="/themes" className="button button-dark">
-              Browse themes <ArrowRight size={17} />
-            </Link>
-            <a className="text-link" href="#how-it-works">
-              How renting works <ArrowDown size={16} />
-            </a>
-          </div>
-          <div className="hero-footnote">
-            <span className="tiny-stars">✳</span> Thoughtfully curated. Delivered with care.
-          </div>
+    <section className="market-shell" aria-label="Party Pop highlights">
+      <div className="marketplace-highlights">
+        <div className="highlight-copy" aria-live="polite">
+          <span className="highlight-kicker">PARTY POP PICKS</span>
+          <strong>{highlight.title}</strong>
+          <span>{highlight.description}</span>
         </div>
-        <div className="hero-visual">
-          <img src={heroImage} alt="Warmly decorated celebration table with flowers and candles" />
-          <div className="hero-note">
-            <span className="note-icon">✳</span>
-            <span>
-              Good times,
-              <br />
-              <b>good to go.</b>
-            </span>
-          </div>
-          <div className="hero-index">
-            01 <span /> 03
-          </div>
+        <div className="highlight-controls">
+          <button
+            type="button"
+            className="highlight-arrow"
+            aria-label="Previous highlight"
+            onClick={() => moveHighlight(-1)}
+          >
+            <ChevronLeft size={18} />
+          </button>
+          <span className="highlight-position">
+            {activeHighlight + 1} / {marketplaceHighlights.length}
+          </span>
+          <button
+            type="button"
+            className="highlight-arrow"
+            aria-label="Next highlight"
+            onClick={() => moveHighlight(1)}
+          >
+            <ChevronRight size={18} />
+          </button>
+          <button
+            type="button"
+            className="highlight-pause"
+            aria-label={paused ? "Resume highlights" : "Pause highlights"}
+            aria-pressed={paused}
+            onClick={() => setPaused((current) => !current)}
+          >
+            {paused ? <Play size={16} /> : <Pause size={16} />}
+            <span>{paused ? "Play" : "Pause"}</span>
+          </button>
         </div>
-        <span className="hero-side-label">CELEBRATE MORE / OWN LESS</span>
-      </section>
-      <section className="trust-strip">
-        <span>THE GOOD STUFF, READY TO RENT</span>
-        <div>
-          <i>01</i> One-of-a-kind themes
-        </div>
-        <div>
-          <i>02</i> No-stress setup options
-        </div>
-        <div>
-          <i>03</i> A lighter footprint
-        </div>
-      </section>
-      <section className="section themes-section" id="themes">
-        <div className="section-heading">
-          <div>
-            <div className="eyebrow">A LITTLE SOMETHING FOR EVERYONE</div>
-            <h2>Set the scene.</h2>
-            <p>From a little sparkle to a full-on spectacle, find a look worth celebrating.</p>
-          </div>
-          <Link to="/themes" className="button button-outline">
-            All themes <ArrowRight size={16} />
-          </Link>
-        </div>
-        {error ? (
-          <div className="notice">{error}</div>
-        ) : (
-          <div className="theme-grid">
-            {themes.slice(0, 3).map((theme) => (
-              <ThemeCard key={theme._id} theme={theme} />
-            ))}
-          </div>
-        )}
-      </section>
-      <section className="how-section" id="how-it-works">
-        <div className="how-intro">
-          <div className="eyebrow">THE FUN PART, WITHOUT THE FUSS</div>
-          <h2>
-            Three steps.
-            <br />
-            <em>One great party.</em>
-          </h2>
-          <p>
-            Good celebrations don't need complicated plans. We make the getting-ready part easy.
-          </p>
-          <Link className="text-link dark-link" to="/themes">
-            Start exploring <ArrowRight size={16} />
-          </Link>
-        </div>
-        <div className="steps">
-          {[
-            ["01", "Pick your vibe", "Browse our themes and find the one that feels like you."],
-            [
-              "02",
-              "Choose your dates",
-              "Tell us when and where. We'll confirm availability and delivery.",
-            ],
-            ["03", "Make it a night", "We bring the good stuff. You bring the people."],
-          ].map(([number, title, copy]) => (
-            <div className="step" key={number}>
-              <span>{number}</span>
-              <div>
-                <h3>{title}</h3>
-                <p>{copy}</p>
-              </div>
-              <Check size={18} />
-            </div>
-          ))}
-        </div>
-      </section>
-      <section className="quote-section">
-        <span className="quote-mark">“</span>
-        <blockquote>
-          Rent the setup.
-          <br />
-          Keep the <em>memories.</em>
-        </blockquote>
-        <Link to="/themes" className="button button-dark">
-          Find your celebration <ArrowRight size={16} />
-        </Link>
-        <span className="quote-decoration">✳</span>
-      </section>
-      <section className="faq-section" id="faq">
-        <div>
-          <div className="eyebrow">GOOD TO KNOW</div>
-          <h2>
-            A few quick
-            <br />
-            <em>answers.</em>
-          </h2>
-        </div>
-        <div className="faq-list">
-          {[
-            [
-              "How does renting work?",
-              "Choose a theme and rental dates, tell us where to deliver, and submit your booking. We'll verify your payment and confirm availability before your booking is final.",
-            ],
-            [
-              "Is the security deposit refundable?",
-              "Yes. We refund it after the items are returned and inspected. Normal wear and tear is not charged; any deduction is explained with evidence and actual costs.",
-            ],
-            [
-              "How do I pay?",
-              "Pay securely through Razorpay at checkout. Your booking is confirmed after Razorpay reports a captured payment.",
-            ],
-            [
-              "Do you deliver and set up?",
-              "We personally deliver in our service area. You can choose delivery or delivery with setup for your address and dates.",
-            ],
-          ].map(([q, a]) => (
-            <details key={q}>
-              <summary>
-                {q}
-                <ChevronDown size={18} />
-              </summary>
-              <p>{a}</p>
-            </details>
-          ))}
-        </div>
-      </section>
-    </>
+      </div>
+    </section>
   );
 }
 
-function ThemesPage() {
+function HomePage({ searchQuery, onSearchChange }) {
   const [themes, setThemes] = useState([]);
-  const [query, setQuery] = useState("");
+  const [error, setError] = useState("");
+  const [themesLoading, setThemesLoading] = useState(true);
+  const [occasionFilter, setOccasionFilter] = useState("all");
+  const [sortOrder, setSortOrder] = useState("recommended");
+
+  useEffect(() => {
+    getThemes()
+      .then(setThemes)
+      .catch(() => setError("We couldn't load themes right now. Please try again shortly."))
+      .finally(() => setThemesLoading(false));
+  }, []);
+
+  const occasions = [...new Set(themes.map((theme) => theme.category?.trim()).filter(Boolean))];
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredThemes = themes
+    .filter((theme) => {
+      const searchableText = [
+        theme.name,
+        theme.category,
+        theme.tagline,
+        theme.description,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return (
+        (!normalizedQuery || searchableText.includes(normalizedQuery)) &&
+        (occasionFilter === "all" || theme.category === occasionFilter)
+      );
+    })
+    .sort((first, second) => {
+      if (sortOrder === "recommended") return 0;
+      const firstPrice = first.packages?.[0]?.rentalPrice;
+      const secondPrice = second.packages?.[0]?.rentalPrice;
+      const firstHasPrice = Number.isFinite(firstPrice);
+      const secondHasPrice = Number.isFinite(secondPrice);
+      if (!firstHasPrice && !secondHasPrice) return 0;
+      if (!firstHasPrice) return 1;
+      if (!secondHasPrice) return -1;
+      return sortOrder === "price-low" ? firstPrice - secondPrice : secondPrice - firstPrice;
+    });
+
+  return (
+    <main className="market-home">
+      <div className="occasion-band">
+        <div className="market-shell occasion-row" role="group" aria-label="Filter by occasion">
+          <button
+            type="button"
+            className={occasionFilter === "all" ? "occasion-option active" : "occasion-option"}
+            aria-pressed={occasionFilter === "all"}
+            onClick={() => setOccasionFilter("all")}
+          >
+            <span className="occasion-icon">
+              <Sparkles size={23} strokeWidth={1.7} />
+            </span>
+            <span>All themes</span>
+          </button>
+          {occasions.map((occasion) => (
+            <button
+              type="button"
+              key={occasion}
+              className={
+                occasionFilter === occasion ? "occasion-option active" : "occasion-option"
+              }
+              aria-pressed={occasionFilter === occasion}
+              onClick={() => setOccasionFilter(occasionFilter === occasion ? "all" : occasion)}
+            >
+              <span className="occasion-icon">
+                <OccasionIcon occasion={occasion} />
+              </span>
+              <span>{occasion}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <HighlightsBanner />
+
+      <section className="market-shell marketplace-section" id="themes">
+        <div className="marketplace-heading">
+          <div>
+            <span className="market-eyebrow">PARTY POP MARKETPLACE</span>
+            <h1>Find your celebration theme</h1>
+          </div>
+          <label className="market-sort">
+            <span>Sort by</span>
+            <select
+              aria-label="Sort themes by price"
+              value={sortOrder}
+              onChange={(event) => setSortOrder(event.target.value)}
+            >
+              <option value="recommended">Recommended</option>
+              <option value="price-low">Price: Low to high</option>
+              <option value="price-high">Price: High to low</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="marketplace-results" aria-live="polite">
+          {themesLoading
+            ? "Loading themes…"
+            : `${filteredThemes.length} ${filteredThemes.length === 1 ? "theme" : "themes"}`}
+        </div>
+
+        {error ? (
+          <div className="marketplace-message" role="alert">
+            {error}
+          </div>
+        ) : themesLoading ? (
+          <div className="marketplace-message" role="status">
+            Finding your themes…
+          </div>
+        ) : filteredThemes.length ? (
+          <div className="marketplace-theme-grid">
+            {filteredThemes.map((theme) => (
+              <ThemeCard key={theme._id} theme={theme} />
+            ))}
+          </div>
+        ) : (
+          <div className="marketplace-message">
+            <p>No themes match those filters.</p>
+            <button
+              type="button"
+              className="market-clear"
+              onClick={() => {
+                onSearchChange("");
+                setOccasionFilter("all");
+                setSortOrder("recommended");
+              }}
+            >
+              Clear filters
+            </button>
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function ThemesPage({ searchQuery, onSearchChange }) {
+  const [themes, setThemes] = useState([]);
   const [category, setCategory] = useState("All themes");
   const [budget, setBudget] = useState("any");
   const [guestCapacity, setGuestCapacity] = useState("any");
@@ -297,7 +365,11 @@ function ThemesPage() {
   const categories = ["All themes", ...new Set(themes.map((t) => t.category).filter(Boolean))];
   const filtered = themes.filter(
     (theme) =>
-      theme.name.toLowerCase().includes(query.toLowerCase()) &&
+      [theme.name, theme.category, theme.tagline, theme.description]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(searchQuery.trim().toLowerCase()) &&
       (category === "All themes" || theme.category === category) &&
       (budget === "any" || (theme.packages?.[0]?.rentalPrice || 0) <= Number(budget)) &&
       (guestCapacity === "any" || theme.guestCapacity >= Number(guestCapacity)) &&
@@ -318,8 +390,8 @@ function ThemesPage() {
         <input
           aria-label="Search themes"
           placeholder="Search themes..."
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          value={searchQuery}
+          onChange={(event) => onSearchChange(event.target.value)}
         />
         <div className="filter-pills">
           {categories.map((name) => (
@@ -606,13 +678,19 @@ function NotFound() {
 
 function AppContent() {
   const settings = useSettings();
+  const [searchQuery, setSearchQuery] = useState("");
   return (
     <>
-      <SeasonalEffects season="christmas" />
-      <Header />
+      <Header searchQuery={searchQuery} onSearchChange={setSearchQuery} />
       <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/themes" element={<ThemesPage />} />
+        <Route
+          path="/"
+          element={<HomePage searchQuery={searchQuery} onSearchChange={setSearchQuery} />}
+        />
+        <Route
+          path="/themes"
+          element={<ThemesPage searchQuery={searchQuery} onSearchChange={setSearchQuery} />}
+        />
         <Route path="/themes/:id" element={<ThemePage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/login" element={<LoginPage />} />
@@ -658,8 +736,7 @@ function AppContent() {
         </Link>
         <p>Good times, made easy. Bengaluru, India.</p>
         <div>
-          <Link to="/themes">Explore themes</Link>
-          <a href="/#faq">FAQs</a>
+          <a href="/#themes">Browse themes</a>
           {settings.businessPhone && (
             <a href={`https://wa.me/${settings.businessPhone}`} target="_blank" rel="noreferrer">
               WhatsApp us
