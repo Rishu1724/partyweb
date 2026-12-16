@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { CheckCircle2, LogOut, MapPin, ShieldCheck, Trash2 } from "lucide-react";
+import { LogOut, MapPin, ShieldCheck, Trash2 } from "lucide-react";
 import { useCustomerAuth } from "../context/customerAuthContext.js";
 import {
   addCustomerAddress,
@@ -10,7 +10,6 @@ import {
   getCustomerBookings,
   getCustomerComplaints,
   getCustomerProfile,
-  resendCustomerEmailVerification,
   submitCustomerComplaint,
   updateCustomerAddress,
   updateCustomerProfile,
@@ -203,20 +202,6 @@ export default function CustomerAccountPage() {
     }
   }
 
-  async function resendEmail() {
-    setError("");
-    setNotice("");
-    setBusy(true);
-    try {
-      const response = await resendCustomerEmailVerification();
-      setNotice(response.message);
-    } catch (requestError) {
-      setError(requestError.response?.data?.message || "Verification email could not be sent.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function signOut() {
     await logout();
     navigate("/");
@@ -259,27 +244,7 @@ export default function CustomerAccountPage() {
         </div>
       )}
 
-      <AccountSection id="profile" title="Profile and verification">
-        <div className="verification-status">
-          <span className={profileValues.mobileVerified ? "verified" : "unverified"}>
-            <CheckCircle2 size={16} /> Mobile{" "}
-            {profileValues.mobileVerified ? "verified" : "not verified"}
-          </span>
-          <span className={profileValues.emailVerified ? "verified" : "unverified"}>
-            <CheckCircle2 size={16} /> Email{" "}
-            {profileValues.emailVerified ? "verified" : "not verified"}
-          </span>
-          {!profileValues.emailVerified && (
-            <button
-              type="button"
-              className="auth-text-button"
-              onClick={resendEmail}
-              disabled={busy}
-            >
-              Resend email verification
-            </button>
-          )}
-        </div>
+      <AccountSection id="profile" title="Profile">
         <form className="account-form-grid" onSubmit={saveProfile}>
           <label>
             Full name

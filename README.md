@@ -34,7 +34,7 @@ Party Pop is a Vite/React customer site and owner dashboard backed by an Express
    - Configure SMTP host, port, user, password, and sender address using a provider's free tier if desired.
    - Set `CUSTOMER_APP_URL` to the customer website origin used in email links.
    - MSG91 and `OTP_HASH_SECRET` are only needed if mobile OTP is enabled separately.
-   - Keep `POLICIES_FINALIZED=false` until the draft Terms and Privacy pages are reviewed and finalized. Set it to `true` and use approved `TERMS_VERSION` / `PRIVACY_VERSION` values only after review.
+   - Customer sign-up is temporarily available without email verification. The Terms and Privacy pages are still drafts; review and finalize them, and set approved `TERMS_VERSION` / `PRIVACY_VERSION` values before production launch.
    - For optional Google Maps, copy `customer-website/.env.example` to `customer-website/.env.local` and add a browser key restricted by HTTP referrer and enabled APIs. Without it, the address picker uses OpenStreetMap and manual pin selection.
 
 8. Install and start the three workspaces:
@@ -61,10 +61,10 @@ In the owner dashboard, create a theme and save it as a draft. Draft fields are 
 | `JWT_SECRET`                                                                   | Owner session signing secret; use a unique secret of 32+ characters                                           |
 | `OTP_HASH_SECRET`                                                              | Optional server-only HMAC pepper for mobile OTP hashes; use a separate random secret of 32+ characters        |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`                                                | Initial owner credentials                                                                                     |
-| `POLICIES_FINALIZED`, `TERMS_VERSION`, `PRIVACY_VERSION`                       | Registration remains disabled until reviewed policies are finalized                                           |
+| `TERMS_VERSION`, `PRIVACY_VERSION`                                             | Policy versions recorded with customer consent; use approved values after review                              |
 | `CUSTOMER_APP_URL`                                                             | Customer website origin used for verification and password-reset links                                        |
 | `MSG91_AUTH_KEY`, `MSG91_TEMPLATE_ID`                                          | Optional server-only MSG91 configuration for mobile verification OTPs                                         |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Server-only SMTP configuration required for email verification and password-reset emails                      |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Server-only SMTP configuration for password-reset and legacy verification emails                              |
 | `CLIENT_ORIGINS`                                                               | Comma-separated exact browser origins; development additionally allows localhost/loopback origins on any port |
 | `BUSINESS_NAME`, `BUSINESS_PHONE`                                              | Initial public business settings; owner settings take precedence                                              |
 | `RAZORPAY_KEY_ID`                                                              | Razorpay test/live key ID; returned to the browser only to initialize Checkout                                |
@@ -89,11 +89,11 @@ The customer checkout creates each order through the API. The API verifies the C
 
 ## Customer accounts
 
-Registration requires a valid Indian mobile number, email, password, and consent to the Terms and Privacy Policy. New accounts are activated after the customer verifies their email; SMS OTP is not required. Email action tokens are single-use and stored as hashes. Existing customers with verified mobile numbers remain able to sign in. Refresh tokens are random, hashed in MongoDB, rotated on refresh, and sent in HTTP-only cookies. Set the customer website origin in `CLIENT_ORIGINS`; in production use HTTPS and same-site `/api` proxying where possible. Email links use `CUSTOMER_APP_URL`.
+Registration requires a valid Indian mobile number, email, password, and consent to the Terms and Privacy Policy. New accounts are activated immediately, without email or SMS verification, and customers are signed in after registration. Password resets still use email action tokens, which are single-use and stored as hashes. Refresh tokens are random, hashed in MongoDB, rotated on refresh, and sent in HTTP-only cookies. Set the customer website origin in `CLIENT_ORIGINS`; in production use HTTPS and same-site `/api` proxying where possible. Email links use `CUSTOMER_APP_URL`.
 
-Customers can manage profile details, WhatsApp consent, saved addresses, booking/payment/deposit history, and complaints. Browser geolocation is optional for saved addresses; customers can manually select a map pin. Checkout requires a signed-in customer with verified email, a complete profile, explicit booking confirmation, selected rental dates, a saved serviceable address, and a delivery-location snapshot captured at checkout. The API independently validates the coordinates and stores the snapshot with the booking.
+Customers can manage profile details, WhatsApp consent, saved addresses, booking/payment/deposit history, and complaints. Browser geolocation is optional for saved addresses; customers can manually select a map pin. Checkout requires a signed-in customer with a complete profile, explicit booking confirmation, selected rental dates, a saved serviceable address, and a delivery-location snapshot captured at checkout. The API independently validates the coordinates and stores the snapshot with the booking.
 
-The Terms and Privacy pages are drafts, not legal advice. Registration is intentionally disabled unless `POLICIES_FINALIZED=true`; finalize the policy copy and version values with appropriate legal/business review before enabling customer registration or production payments.
+The Terms and Privacy pages are drafts, not legal advice. Sign-up is temporarily available and records customer consent to the draft versions. Finalize the policy copy and version values with appropriate legal/business review before production launch.
 
 ## Build and run
 
@@ -144,7 +144,7 @@ Customer endpoints use a separate HTTP-only session from owner access. Registrat
 
 | Method                         | Path                                                       | Purpose                                                        |
 | ------------------------------ | ---------------------------------------------------------- | -------------------------------------------------------------- |
-| `POST`                         | `/api/auth/register`                                       | Register and send an email verification link                   |
+| `POST`                         | `/api/auth/register`                                       | Register, accept current policies, and start a customer session |
 | `POST`                         | `/api/auth/mobile/verify`, `/api/auth/mobile/resend`       | Verify or resend mobile OTP                                    |
 | `POST`                         | `/api/auth/email/verify`, `/api/auth/email/resend`         | Verify or resend email link                                    |
 | `POST`                         | `/api/auth/email/resend-registration`                      | Resend signup email using the short-lived registration session |
@@ -189,7 +189,7 @@ Owner endpoints require the `party_owner` HTTP-only session cookie.
 - Confirm that only the configured delivery PIN code(s) are accepted by the booking API, not just hidden by the checkout UI.
 - Configure and test approved WhatsApp templates and customer opt-in before enabling outbound messages.
 - Confirm local rental, cancellation, privacy, deposit-deduction, and refund policies with the business and applicable legal/accounting advisers.
-- Complete an end-to-end registration, email verification, login, profile, address, booking, and Razorpay test using privately configured provider test credentials before launch.
-- Finalize privacy, rental, cancellation/rescheduling, deposit deduction, refund timing, and customer-support policies before setting `POLICIES_FINALIZED=true`.
+- Complete an end-to-end registration, login, profile, address, booking, and Razorpay test using privately configured provider test credentials before launch.
+- Finalize privacy, rental, cancellation/rescheduling, deposit deduction, refund timing, and customer-support policies before production launch.
 - Review retention, account-deletion requests, provider contracts, webhook monitoring, and incident-response procedures before launch.
 - The application does not implement a full automated cancellation/refund policy engine, coupon redemption, review publishing, or WhatsApp inbound webhooks.

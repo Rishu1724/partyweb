@@ -14,7 +14,6 @@ import {
   issueCustomerSession,
   clearCustomerCookies,
   clearRegistrationCookie,
-  setRegistrationCookie,
 } from "../services/customerSessions.js";
 import { sendMobileOtp } from "../services/sms.js";
 import {
@@ -22,9 +21,9 @@ import {
   generateOtp,
   hashOpaqueToken,
   hashOtp,
-  hasVerifiedContact,
   normalizeIndianPhone,
   safeCustomer,
+  canCustomerAuthenticate,
   verifyHash,
 } from "../utils/customerAuth.js";
 
@@ -167,11 +166,6 @@ async function auditCustomer(req, user, action) {
 
 router.post("/register", registrationLimiter, async (req, res, next) => {
   try {
-    if (process.env.POLICIES_FINALIZED !== "true")
-      return res.status(503).json({
-        message:
-          "Registration is temporarily unavailable while the Terms and Privacy Policy are being finalized.",
-      });
     const parsed = registrationSchema.safeParse(req.body);
     if (!parsed.success)
       return res.status(400).json({
@@ -199,30 +193,22 @@ router.post("/register", registrationLimiter, async (req, res, next) => {
       fullName: input.fullName,
       passwordHash: await bcrypt.hash(input.password, 12),
       role: "customer",
-      active: false,
+      active: true,
       termsAcceptedAt: new Date(),
       privacyAcceptedAt: new Date(),
       termsVersion: process.env.TERMS_VERSION || "draft-1",
       privacyVersion: process.env.PRIVACY_VERSION || "draft-1",
     });
-    setRegistrationCookie(res, user._id);
     try {
       await auditCustomer(req, user, "customer.registered");
     } catch (error) {
       await discardPendingRegistration(user, res);
       throw error;
     }
-    try {
-      await createEmailAction(user, "verify_email", sendVerificationEmail);
-    } catch (error) {
-      await discardPendingRegistration(user, res);
-      console.error("Registration email delivery failed:", error.message);
-      return res.status(error.status || 502).json({
-        message: "Email verification could not be sent. Please try again later.",
-      });
-    }
-    res.status(202).json({
-      message: "Check your email for a verification link to activate your account.",
+    await issueCustomerSession(req, res, user);
+    res.status(201).json({
+      message: "Account created.",
+      customer: safeCustomer(user),
     });
   } catch (error) {
     next(error);
@@ -400,11 +386,20 @@ router.post("/login", loginLimiter, async (req, res, next) => {
       parsed.data.password,
       user?.passwordHash || dummyPasswordHash,
     );
-    if (!user || !passwordMatches || !user.active || !hasVerifiedContact(user) || user.suspendedAt)
+    if (!canCustomerAuthenticate(user, passwordMatches))
       return res.status(401).json({ message: "Email/mobile number or password is incorrect." });
-    await auditCustomer(req, user, "customer.login");
-    await issueCustomerSession(req, res, user);
-    res.json({ customer: safeCustomer(user) });
+    const activeUser = user.active
+      ? user
+      : await User.findOneAndUpdate(
+          { _id: user._id, role: "customer", suspendedAt: null },
+          { $set: { active: true } },
+          { new: true },
+        );
+    if (!activeUser)
+      return res.status(401).json({ message: "Email/mobile number or password is incorrect." });
+    await auditCustomer(req, activeUser, "customer.login");
+    await issueCustomerSession(req, res, activeUser);
+    res.json({ customer: safeCustomer(activeUser) });
   } catch (error) {
     next(error);
   }
@@ -431,7 +426,6 @@ router.post("/refresh", async (req, res, next) => {
       _id: session.userId,
       role: "customer",
       active: true,
-      $or: [{ mobileVerifiedAt: { $type: "date" } }, { emailVerifiedAt: { $type: "date" } }],
       suspendedAt: null,
     });
     if (!user) {

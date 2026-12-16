@@ -75,7 +75,7 @@ function Header() {
   );
 }
 
-function CustomerRoute({ children, requireProfile = false, requireEmail = false }) {
+function CustomerRoute({ children, requireProfile = false }) {
   const { customer, loading, authError, refreshCustomer } = useCustomerAuth();
   const location = useLocation();
   if (loading) return <main className="loading-state">Checking your account…</main>;
@@ -101,7 +101,6 @@ function CustomerRoute({ children, requireProfile = false, requireEmail = false 
   }
   if (requireProfile && !customer.profileCompleted)
     return <Navigate to="/complete-profile" replace />;
-  if (requireEmail && !customer.emailVerified) return <Navigate to="/verify-email" replace />;
   return children;
 }
 
@@ -635,7 +634,7 @@ function AppContent() {
         <Route
           path="/checkout"
           element={
-            <CustomerRoute requireProfile requireEmail>
+            <CustomerRoute requireProfile>
               <CheckoutPage />
             </CustomerRoute>
           }

@@ -70,9 +70,9 @@ export default function PolicyPage() {
       <p className="auth-eyebrow">PARTY POP · BUSINESS-APPROVED DRAFT</p>
       <h1>{policy.title}</h1>
       <div className="policy-draft-notice" role="note">
-        {policy.summary} Business approval does not replace legal review. Registration remains
-        disabled until both policies and the business identity are reviewed and approved, then the
-        server is configured to enable sign-up with <code>POLICIES_FINALIZED=true</code>.
+        {policy.summary} Business approval does not replace legal review. Sign-up is temporarily
+        available and records your acceptance of the current draft. These policies and the business
+        identity must be reviewed before production launch.
       </div>
       {policy.sections.map(([title, body]) => (
         <section key={title}>

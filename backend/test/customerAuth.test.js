@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createOpaqueToken,
+  canCustomerAuthenticate,
   generateOtp,
-  hasVerifiedContact,
   hashOpaqueToken,
   hashOtp,
   normalizeIndianPhone,
@@ -17,11 +17,17 @@ test("Indian phone normalization accepts local and +91 formats only", () => {
   assert.equal(normalizeIndianPhone("+1 9876543210"), null);
 });
 
-test("customer authentication accepts an email- or mobile-verified account", () => {
-  assert.equal(hasVerifiedContact({ emailVerifiedAt: new Date() }), true);
-  assert.equal(hasVerifiedContact({ mobileVerifiedAt: new Date() }), true);
-  assert.equal(hasVerifiedContact({ emailVerifiedAt: null, mobileVerifiedAt: null }), false);
-  assert.equal(hasVerifiedContact(null), false);
+test("customer login does not require email or mobile verification", () => {
+  assert.equal(
+    canCustomerAuthenticate(
+      { active: false, emailVerifiedAt: null, mobileVerifiedAt: null },
+      true,
+    ),
+    true,
+  );
+  assert.equal(canCustomerAuthenticate({ suspendedAt: new Date() }, true), false);
+  assert.equal(canCustomerAuthenticate({ suspendedAt: null }, false), false);
+  assert.equal(canCustomerAuthenticate(null, true), false);
 });
 
 test("OTP hashes are secret-bound and verified in constant-time helper", () => {

@@ -57,7 +57,12 @@ export function CustomerAuthProvider({ children }) {
     return response.customer;
   }, []);
 
-  const register = useCallback((payload) => registerCustomer(payload), []);
+  const register = useCallback(async (payload) => {
+    const response = await registerCustomer(payload);
+    setCustomer(response.customer);
+    setAuthError("");
+    return response.customer;
+  }, []);
 
   const logout = useCallback(async () => {
     try {

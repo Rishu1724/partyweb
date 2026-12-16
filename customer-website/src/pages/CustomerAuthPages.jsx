@@ -66,7 +66,7 @@ export function RegisterPage() {
     setBusy(true);
     try {
       await register(values);
-      navigate("/verify-email?pending=1");
+      navigate("/account");
     } catch (requestError) {
       setError(
         requestError.response?.data?.message || "Registration could not be completed. Try again.",
@@ -79,7 +79,7 @@ export function RegisterPage() {
   return (
     <AuthShell
       title="Create your account"
-      description="Register, then verify your email to activate your account. SMS verification is not required."
+      description="Create an account to manage your details and book your celebration."
     >
       <form className="customer-auth-form" onSubmit={submit}>
         <label>
@@ -234,9 +234,6 @@ export function LoginPage() {
       </form>
       <p className="auth-footer">
         <Link to="/forgot-password">Forgot your password?</Link>
-      </p>
-      <p className="auth-footer">
-        New accounts must verify the link sent to their email before signing in.
       </p>
       <p className="auth-footer">
         New here? <Link to="/register">Create an account</Link>

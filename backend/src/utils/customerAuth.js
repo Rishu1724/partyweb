@@ -76,6 +76,6 @@ export function safeCustomer(user) {
   };
 }
 
-export function hasVerifiedContact(user) {
-  return Boolean(user?.mobileVerifiedAt || user?.emailVerifiedAt);
+export function canCustomerAuthenticate(user, passwordMatches) {
+  return Boolean(user && passwordMatches && !user.suspendedAt);
 }
